@@ -419,12 +419,19 @@ class _HistoryItemCard extends StatelessWidget {
                             onPressed: isDeleting ? null : onOpenDetail,
                             style: FilledButton.styleFrom(
                               visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                              ),
                             ),
                             icon: const Icon(
                               Icons.open_in_new_rounded,
                               size: 16,
                             ),
-                            label: const Text('Xem chi tiết'),
+                            label: const Text(
+                              'Xem chi tiết',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                         ),
                         const SizedBox(width: AppSpacing.sm),

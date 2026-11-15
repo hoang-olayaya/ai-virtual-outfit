@@ -194,6 +194,9 @@ class HistoryDetailScreen extends ConsumerWidget {
                       Expanded(
                         child: FilledButton.icon(
                           key: const Key('history_detail_share_button'),
+                          style: FilledButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                          ),
                           onPressed: (!canActOnDetail || detailState.isSharing)
                               ? null
                               : () => _handleShare(context, controller),
@@ -210,6 +213,8 @@ class HistoryDetailScreen extends ConsumerWidget {
                             detailState.isSharing
                                 ? 'Đang chia sẻ...'
                                 : 'Chia sẻ ảnh',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
                       ),
@@ -218,6 +223,7 @@ class HistoryDetailScreen extends ConsumerWidget {
                         child: OutlinedButton.icon(
                           key: const Key('history_detail_delete_button'),
                           style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
                             foregroundColor: Theme.of(
                               context,
                             ).colorScheme.error,
@@ -251,6 +257,8 @@ class HistoryDetailScreen extends ConsumerWidget {
                             detailState.isDeleting
                                 ? 'Đang xóa...'
                                 : 'Xóa khỏi lịch sử',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
                       ),
@@ -411,11 +419,15 @@ class _HistoryDetailMetadataHeader extends StatelessWidget {
                   color: colorScheme.onSurfaceVariant,
                 ),
                 const SizedBox(width: 4),
-                Text(
-                  'Lưu lúc: ${_formatTimestamp(savedAt!)}',
-                  key: const Key('history_detail_saved_at_text'),
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
+                Expanded(
+                  child: Text(
+                    'Lưu lúc: ${_formatTimestamp(savedAt!)}',
+                    key: const Key('history_detail_saved_at_text'),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ],

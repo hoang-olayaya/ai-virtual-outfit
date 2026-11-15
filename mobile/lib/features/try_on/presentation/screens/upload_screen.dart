@@ -205,7 +205,11 @@ class UploadScreen extends ConsumerWidget {
                       key: const Key('nav_history_secondary_button'),
                       onPressed: () => context.push(AppRoutes.history),
                       icon: const Icon(Icons.collections_bookmark_outlined),
-                      label: const Text('Mở danh sách Lịch sử đã lưu'),
+                      label: const Text(
+                        'Mở danh sách Lịch sử đã lưu',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                   ],
                 ),
@@ -218,6 +222,9 @@ class UploadScreen extends ConsumerWidget {
                 children: [
                   FilledButton.icon(
                     key: const Key('nav_preview_button'),
+                    style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                    ),
                     onPressed: draft.isReady
                         ? () => context.push(AppRoutes.preview)
                         : null,
@@ -226,6 +233,8 @@ class UploadScreen extends ConsumerWidget {
                       draft.isReady
                           ? 'Xem trước & Xác nhận (2/2 ảnh sẵn sàng)'
                           : 'Chọn đủ 2 ảnh để tiếp tục (${draft.selectedCount}/2)',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
                 ],

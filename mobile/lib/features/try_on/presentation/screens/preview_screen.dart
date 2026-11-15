@@ -239,6 +239,9 @@ class PreviewScreen extends ConsumerWidget {
                     flex: 2,
                     child: FilledButton.icon(
                       key: const Key('preview_start_processing_button'),
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                      ),
                       onPressed: (draft.isReady && !submission.isSubmitting)
                           ? () =>
                                 _handleSubmitTryOn(context, submissionController)
@@ -426,21 +429,24 @@ class _PreviewComparisonPanel extends StatelessWidget {
                           ),
                         )
                       : Center(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                icon,
-                                size: 42,
-                                color: colorScheme.onSurfaceVariant,
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                emptyHint,
-                                style: Theme.of(context).textTheme.bodySmall,
-                                textAlign: TextAlign.center,
-                              ),
-                            ],
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.all(8),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  icon,
+                                  size: 42,
+                                  color: colorScheme.onSurfaceVariant,
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  emptyHint,
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                  textAlign: TextAlign.center,
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                 ),
@@ -450,16 +456,30 @@ class _PreviewComparisonPanel extends StatelessWidget {
             if (hasImage)
               OutlinedButton.icon(
                 key: replaceButtonKey,
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                ),
                 onPressed: isInteractionDisabled ? null : onReplaceTap,
                 icon: const Icon(Icons.swap_horiz_rounded, size: 18),
-                label: const Text('Đổi ảnh'),
+                label: const Text(
+                  'Đổi ảnh',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               )
             else
               FilledButton.tonalIcon(
                 key: pickDirectGalleryButtonKey,
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                ),
                 onPressed: isInteractionDisabled ? null : onDirectGalleryTap,
                 icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
-                label: const Text('Chọn ảnh'),
+                label: const Text(
+                  'Chọn ảnh',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
           ],
         ),

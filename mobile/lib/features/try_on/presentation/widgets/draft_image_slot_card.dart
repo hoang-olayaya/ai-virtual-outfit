@@ -133,6 +133,9 @@ class DraftImageSlotCard extends StatelessWidget {
               children: [
                 FilledButton.tonalIcon(
                   key: pickGalleryButtonKey,
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                  ),
                   onPressed: isPicking ? null : onPickFromGallery,
                   icon: isPicking
                       ? const SizedBox(
@@ -147,13 +150,22 @@ class DraftImageSlotCard extends StatelessWidget {
                         ),
                   label: Text(
                     hasImage ? 'Đổi ảnh từ Thư viện' : 'Chọn từ Thư viện',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
                 OutlinedButton.icon(
                   key: pickCameraButtonKey,
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                  ),
                   onPressed: isPicking ? null : onPickFromCamera,
                   icon: const Icon(Icons.photo_camera_outlined),
-                  label: Text(hasImage ? 'Chụp lại' : 'Chụp ảnh mới'),
+                  label: Text(
+                    hasImage ? 'Chụp lại' : 'Chụp ảnh mới',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ],
             ),

@@ -338,51 +338,68 @@ class _BeforeAfterSubModeToggle extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
 
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.end,
-      children: [
-        Flexible(
-          child: Text(
-            isSplitSliderMode
-                ? 'Kéo thanh trượt ngang để đối chiếu chi tiết'
-                : 'Chế độ hiển thị song song 2 khung hình',
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: colorScheme.onSurfaceVariant,
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        const SizedBox(width: AppSpacing.sm),
-        Container(
-          padding: const EdgeInsets.all(2),
-          decoration: BoxDecoration(
-            color: colorScheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(AppRadius.pill),
-            border: Border.all(color: colorScheme.outlineVariant),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _SubModePillButton(
-                buttonKey: const Key('ui04_before_after_side_by_side_button'),
-                icon: Icons.view_column_rounded,
-                label: 'Cạnh nhau',
-                isSelected: !isSplitSliderMode,
-                onTap: onSelectSideBySide,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final showHelperText = constraints.maxWidth >= 420;
+        return Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            if (showHelperText) ...[
+              Flexible(
+                child: Text(
+                  isSplitSliderMode
+                      ? 'Kéo thanh trượt ngang để đối chiếu chi tiết'
+                      : 'Chế độ hiển thị song song 2 khung hình',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
-              const SizedBox(width: 2),
-              _SubModePillButton(
-                buttonKey: const Key('ui04_before_after_split_slider_button'),
-                icon: Icons.compare_rounded,
-                label: 'Trượt so sánh',
-                isSelected: isSplitSliderMode,
-                onTap: onSelectSplitSlider,
-              ),
+              const SizedBox(width: AppSpacing.sm),
             ],
-          ),
-        ),
-      ],
+            Flexible(
+              child: Container(
+                padding: const EdgeInsets.all(2),
+                decoration: BoxDecoration(
+                  color: colorScheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                  border: Border.all(color: colorScheme.outlineVariant),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: _SubModePillButton(
+                        buttonKey: const Key(
+                          'ui04_before_after_side_by_side_button',
+                        ),
+                        icon: Icons.view_column_rounded,
+                        label: 'Cạnh nhau',
+                        isSelected: !isSplitSliderMode,
+                        onTap: onSelectSideBySide,
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                    Flexible(
+                      child: _SubModePillButton(
+                        buttonKey: const Key(
+                          'ui04_before_after_split_slider_button',
+                        ),
+                        icon: Icons.compare_rounded,
+                        label: 'Trượt so sánh',
+                        isSelected: isSplitSliderMode,
+                        onTap: onSelectSplitSlider,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -426,13 +443,17 @@ class _SubModePillButton extends StatelessWidget {
                     : colorScheme.onSurfaceVariant,
               ),
               const SizedBox(width: 4),
-              Text(
-                label,
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                  color: isSelected
-                      ? colorScheme.onPrimary
-                      : colorScheme.onSurfaceVariant,
+              Flexible(
+                child: Text(
+                  label,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                    color: isSelected
+                        ? colorScheme.onPrimary
+                        : colorScheme.onSurfaceVariant,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
             ],
@@ -702,7 +723,7 @@ class _ImageComparisonCard extends StatelessWidget {
                       : _buildMemoryImage(colorScheme)
                 else
                   Center(
-                    child: Padding(
+                    child: SingleChildScrollView(
                       padding: const EdgeInsets.all(8),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,

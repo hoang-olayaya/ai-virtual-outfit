@@ -159,6 +159,11 @@ class ResultScreen extends ConsumerWidget {
                         child: resultState.isSaved
                             ? FilledButton.tonalIcon(
                                 key: const Key('result_save_button'),
+                                style: FilledButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                  ),
+                                ),
                                 onPressed:
                                     (!canActOnResult || resultState.isSaving)
                                     ? null
@@ -167,10 +172,19 @@ class ResultScreen extends ConsumerWidget {
                                   Icons.bookmark_added_rounded,
                                   size: 18,
                                 ),
-                                label: const Text('Đã lưu Lịch sử'),
+                                label: const Text(
+                                  'Đã lưu Lịch sử',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               )
                             : FilledButton.icon(
                                 key: const Key('result_save_button'),
+                                style: FilledButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                  ),
+                                ),
                                 onPressed:
                                     (!canActOnResult || resultState.isSaving)
                                     ? null
@@ -191,6 +205,8 @@ class ResultScreen extends ConsumerWidget {
                                   resultState.isSaving
                                       ? 'Đang lưu...'
                                       : 'Lưu kết quả',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
                               ),
                       ),
@@ -198,6 +214,9 @@ class ResultScreen extends ConsumerWidget {
                       Expanded(
                         child: OutlinedButton.icon(
                           key: const Key('result_share_button'),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                          ),
                           onPressed: (!canActOnResult || resultState.isSharing)
                               ? null
                               : () => _handleShare(context, controller),
@@ -214,6 +233,8 @@ class ResultScreen extends ConsumerWidget {
                             resultState.isSharing
                                 ? 'Đang chia sẻ...'
                                 : 'Chia sẻ ảnh',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
                       ),
@@ -225,7 +246,11 @@ class ResultScreen extends ConsumerWidget {
                     onPressed: () =>
                         _handleTryAgainKeepDraft(context, controller),
                     icon: const Icon(Icons.replay_rounded),
-                    label: const Text('Thử lại bộ trang phục khác'),
+                    label: const Text(
+                      'Thử lại bộ trang phục khác',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 ],
               ),
