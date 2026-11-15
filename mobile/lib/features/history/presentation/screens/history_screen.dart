@@ -5,13 +5,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/router/app_router.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_tokens.dart';
+import '../../../../core/widgets/app_status_banner.dart';
 import '../../application/history_controller.dart';
 import '../../data/models/history_item_model.dart';
 
 /// History Screen (`/history`): Displays the paginated list of saved virtual try-on results
 /// retrieved from the PostgreSQL Backend (`GET /api/v1/history`).
 ///
-/// Implements FR-12, FR-13, FR-14, FR-16, NFR-02, NFR-03, and Scenario T11 in Phase F05:
+/// Implements FR-12, FR-13, FR-14, FR-16, NFR-02, NFR-03, and Scenario T11 in Phase F05
+/// (upgraded to Personal Lookbook Studio UX in Phase UI-05):
 /// - Always fetches persisted history from the Backend via [HistoryController] -> `HistoryRepository`.
 /// - Loads result thumbnail bytes through [HistoryController] -> `TryOnRepository`
 ///   (Widgets never make direct HTTP calls).
@@ -78,6 +82,7 @@ class HistoryScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final historyState = ref.watch(historyControllerProvider);
     final controller = ref.read(historyControllerProvider.notifier);
+    final colorScheme = Theme.of(context).colorScheme;
 
     return Scaffold(
       appBar: AppBar(
@@ -86,7 +91,7 @@ class HistoryScreen extends ConsumerWidget {
           if (!historyState.isLoadingInitial && historyState.loadError == null)
             Center(
               child: Padding(
-                padding: const EdgeInsets.only(right: 4),
+                padding: const EdgeInsets.only(right: AppSpacing.xs),
                 child: Container(
                   key: const Key('history_total_count_badge'),
                   padding: const EdgeInsets.symmetric(
@@ -94,16 +99,29 @@ class HistoryScreen extends ConsumerWidget {
                     vertical: 4,
                   ),
                   decoration: BoxDecoration(
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    '${historyState.total} mục',
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
+                    color: colorScheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                    border: Border.all(
+                      color: colorScheme.outlineVariant.withValues(alpha: 0.6),
                     ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.bookmarks_outlined,
+                        size: 13,
+                        color: colorScheme.primary,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        '${historyState.total} mục',
+                        style: Theme.of(context).textTheme.labelMedium
+                            ?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -120,13 +138,13 @@ class HistoryScreen extends ConsumerWidget {
       ),
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(AppSpacing.lg),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (historyState.effectiveDeleteErrorMessage != null) ...[
-                _HistoryActionErrorBanner(
-                  bannerKey: const Key('history_delete_error_banner'),
+                AppStatusBanner(
+                  key: const Key('history_delete_error_banner'),
                   textKey: const Key('history_delete_error_text'),
                   dismissButtonKey: const Key(
                     'dismiss_history_delete_error_button',
@@ -134,7 +152,7 @@ class HistoryScreen extends ConsumerWidget {
                   message: historyState.effectiveDeleteErrorMessage!,
                   onDismiss: controller.clearDeleteError,
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: AppSpacing.sm),
               ],
               Expanded(
                 child: _buildMainBody(
@@ -201,7 +219,7 @@ class HistoryScreen extends ConsumerWidget {
                       historyState.loadMoreError != null)
                   ? 1
                   : 0),
-          separatorBuilder: (_, _) => const SizedBox(height: 12),
+          separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
           itemBuilder: (context, index) {
             if (index >= historyState.items.length) {
               return _HistoryPaginationFooter(
@@ -277,28 +295,32 @@ class _HistoryItemCard extends StatelessWidget {
       elevation: 0,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadius.md),
         side: BorderSide(color: colorScheme.outlineVariant),
       ),
       child: InkWell(
         key: isFirstItem ? const Key('history_open_detail_button') : null,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadius.md),
         onTap: isDeleting ? null : onOpenDetail,
         child: Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(AppSpacing.md),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: Container(
-                  width: 84,
-                  height: 104,
+              Container(
+                width: 96,
+                height: 128,
+                decoration: BoxDecoration(
                   color: colorScheme.surfaceContainerHighest,
-                  child: _buildThumbnail(colorScheme),
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  border: Border.all(
+                    color: colorScheme.outlineVariant.withValues(alpha: 0.6),
+                  ),
                 ),
+                clipBehavior: Clip.antiAlias,
+                child: _buildThumbnail(colorScheme),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: AppSpacing.md),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -311,9 +333,9 @@ class _HistoryItemCard extends StatelessWidget {
                             vertical: 2,
                           ),
                           decoration: BoxDecoration(
-                            color: Colors.green.withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(999),
-                            border: Border.all(color: Colors.green),
+                            color: AppColors.success.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(AppRadius.pill),
+                            border: Border.all(color: AppColors.success),
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
@@ -321,21 +343,27 @@ class _HistoryItemCard extends StatelessWidget {
                               const Icon(
                                 Icons.bookmark_added_rounded,
                                 size: 12,
-                                color: Colors.green,
+                                color: AppColors.success,
                               ),
                               const SizedBox(width: 4),
                               Text(
                                 'Đã lưu',
                                 style: Theme.of(context).textTheme.labelSmall
                                     ?.copyWith(
-                                      color: Colors.green.shade800,
-                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.success,
+                                      fontWeight: FontWeight.w700,
                                     ),
                               ),
                             ],
                           ),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: AppSpacing.sm),
+                        Icon(
+                          Icons.schedule_rounded,
+                          size: 13,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                        const SizedBox(width: 4),
                         Expanded(
                           child: Text(
                             _formatTimestamp(displayTime),
@@ -350,25 +378,37 @@ class _HistoryItemCard extends StatelessWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: AppSpacing.sm),
                     Text(
                       'Kết quả thử trang phục AI',
                       style: Theme.of(context).textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.bold,
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'Job ID: ${item.jobId}',
-                      key: Key('history_item_job_id_${item.jobId}'),
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        fontFamily: 'monospace',
-                        color: colorScheme.onSurfaceVariant,
+                    const SizedBox(height: AppSpacing.xs),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      decoration: BoxDecoration(
+                        color: colorScheme.surfaceContainerHighest.withValues(
+                          alpha: 0.65,
+                        ),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        'Job ID: ${item.jobId}',
+                        key: Key('history_item_job_id_${item.jobId}'),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          fontFamily: 'monospace',
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: AppSpacing.sm),
                     Row(
                       children: [
                         Expanded(
@@ -387,11 +427,16 @@ class _HistoryItemCard extends StatelessWidget {
                             label: const Text('Xem chi tiết'),
                           ),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: AppSpacing.sm),
                         IconButton(
                           key: Key('history_delete_button_${item.jobId}'),
                           tooltip: 'Xóa khỏi lịch sử',
                           onPressed: isDeleting ? null : onDelete,
+                          style: IconButton.styleFrom(
+                            backgroundColor: colorScheme.errorContainer
+                                .withValues(alpha: 0.35),
+                            visualDensity: VisualDensity.compact,
+                          ),
                           icon: isDeleting
                               ? const SizedBox(
                                   width: 18,
@@ -402,6 +447,7 @@ class _HistoryItemCard extends StatelessWidget {
                                 )
                               : Icon(
                                   Icons.delete_outline_rounded,
+                                  size: 20,
                                   color: colorScheme.error,
                                 ),
                         ),
@@ -471,7 +517,7 @@ class _HistoryPaginationFooter extends StatelessWidget {
     if (isLoadingMore) {
       return const Padding(
         key: Key('history_load_more_indicator'),
-        padding: EdgeInsets.symmetric(vertical: 16),
+        padding: EdgeInsets.symmetric(vertical: AppSpacing.lg),
         child: Center(
           child: SizedBox(
             width: 28,
@@ -485,10 +531,10 @@ class _HistoryPaginationFooter extends StatelessWidget {
     if (errorMessage != null) {
       return Container(
         key: const Key('history_load_more_error_banner'),
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.all(AppSpacing.md),
         decoration: BoxDecoration(
           color: colorScheme.errorContainer,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadius.sm),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -501,7 +547,7 @@ class _HistoryPaginationFooter extends StatelessWidget {
               ),
               textAlign: TextAlign.center,
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: AppSpacing.sm),
             OutlinedButton.icon(
               key: const Key('history_load_more_retry_button'),
               onPressed: onLoadMore,
@@ -535,12 +581,12 @@ class _HistoryLoadingCard extends StatelessWidget {
       key: const Key('history_loading_indicator'),
       elevation: 0,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadius.md),
         side: BorderSide(color: colorScheme.outlineVariant),
       ),
       child: const Center(
         child: Padding(
-          padding: EdgeInsets.all(24),
+          padding: EdgeInsets.all(AppSpacing.xl),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -549,7 +595,7 @@ class _HistoryLoadingCard extends StatelessWidget {
                 height: 44,
                 child: CircularProgressIndicator(strokeWidth: 3),
               ),
-              SizedBox(height: 16),
+              SizedBox(height: AppSpacing.lg),
               Text(
                 'Đang tải danh sách lịch sử đã lưu từ máy chủ...',
                 textAlign: TextAlign.center,
@@ -577,21 +623,33 @@ class _HistoryEmptyCard extends StatelessWidget {
       key: const Key('history_empty_state'),
       elevation: 0,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadius.md),
         side: BorderSide(color: colorScheme.outlineVariant),
       ),
       child: Center(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(AppSpacing.xl),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                Icons.collections_bookmark_outlined,
-                size: 52,
-                color: colorScheme.primary,
+              Container(
+                width: 72,
+                height: 72,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: colorScheme.primaryContainer.withValues(alpha: 0.55),
+                  border: Border.all(
+                    color: colorScheme.primary.withValues(alpha: 0.25),
+                  ),
+                ),
+                alignment: Alignment.center,
+                child: Icon(
+                  Icons.collections_bookmark_outlined,
+                  size: 36,
+                  color: colorScheme.primary,
+                ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpacing.md),
               Text(
                 'Chưa có kết quả nào được lưu',
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
@@ -599,7 +657,7 @@ class _HistoryEmptyCard extends StatelessWidget {
                 ),
                 textAlign: TextAlign.center,
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: AppSpacing.sm),
               Text(
                 'Sau khi tạo ảnh thử trang phục, hãy nhấn "Lưu kết quả" để lưu trữ và xem lại tại đây bất cứ lúc nào.',
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
@@ -607,7 +665,7 @@ class _HistoryEmptyCard extends StatelessWidget {
                 ),
                 textAlign: TextAlign.center,
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: AppSpacing.lg),
               FilledButton.icon(
                 key: const Key('history_empty_try_now_button'),
                 onPressed: onTryNow,
@@ -641,21 +699,30 @@ class _HistoryLoadErrorCard extends StatelessWidget {
       key: const Key('history_error_card'),
       elevation: 0,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadius.md),
         side: BorderSide(color: colorScheme.error),
       ),
       child: Center(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.all(AppSpacing.lg),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                Icons.cloud_off_rounded,
-                size: 42,
-                color: colorScheme.error,
+              Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: colorScheme.errorContainer,
+                ),
+                alignment: Alignment.center,
+                child: Icon(
+                  Icons.cloud_off_rounded,
+                  size: 28,
+                  color: colorScheme.error,
+                ),
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: AppSpacing.sm),
               Text(
                 'Không thể tải danh sách Lịch sử',
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
@@ -672,17 +739,27 @@ class _HistoryLoadErrorCard extends StatelessWidget {
                 textAlign: TextAlign.center,
               ),
               if (errorCode.isNotEmpty) ...[
-                const SizedBox(height: 4),
-                Text(
-                  'Mã lỗi: $errorCode',
-                  key: const Key('history_error_code_text'),
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    fontFamily: 'monospace',
-                    color: colorScheme.onSurfaceVariant,
+                const SizedBox(height: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colorScheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                  ),
+                  child: Text(
+                    'Mã lỗi: $errorCode',
+                    key: const Key('history_error_code_text'),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      fontFamily: 'monospace',
+                      color: colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
               ],
-              const SizedBox(height: 14),
+              const SizedBox(height: AppSpacing.md),
               OutlinedButton.icon(
                 key: const Key('history_retry_button'),
                 onPressed: onRetry,
@@ -692,66 +769,6 @@ class _HistoryLoadErrorCard extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _HistoryActionErrorBanner extends StatelessWidget {
-  const _HistoryActionErrorBanner({
-    required this.bannerKey,
-    required this.textKey,
-    required this.dismissButtonKey,
-    required this.message,
-    required this.onDismiss,
-  });
-
-  final Key bannerKey;
-  final Key textKey;
-  final Key dismissButtonKey;
-  final String message;
-  final VoidCallback onDismiss;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return Container(
-      key: bannerKey,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: colorScheme.errorContainer,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            Icons.warning_amber_rounded,
-            size: 18,
-            color: colorScheme.onErrorContainer,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              message,
-              key: textKey,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: colorScheme.onErrorContainer,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ),
-          IconButton(
-            key: dismissButtonKey,
-            visualDensity: VisualDensity.compact,
-            onPressed: onDismiss,
-            icon: Icon(
-              Icons.close_rounded,
-              size: 16,
-              color: colorScheme.onErrorContainer,
-            ),
-          ),
-        ],
       ),
     );
   }
