@@ -59,7 +59,7 @@ class _StepDot extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final highlighted = isActive || isDone;
 
-    return Column(
+    return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         AnimatedContainer(
@@ -84,14 +84,16 @@ class _StepDot extends StatelessWidget {
                   ),
                 ),
         ),
-        const SizedBox(height: 4),
-        Text(
-          label,
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-            fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
-            color: highlighted ? scheme.primary : scheme.onSurfaceVariant,
+        if (isActive) ...[
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: scheme.primary,
+            ),
           ),
-        ),
+        ],
       ],
     );
   }

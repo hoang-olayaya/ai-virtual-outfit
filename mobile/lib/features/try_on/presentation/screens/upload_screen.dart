@@ -6,6 +6,12 @@ import 'package:image_picker/image_picker.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../../core/network/api_error.dart';
 import '../../../../core/router/app_router.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_tokens.dart';
+import '../../../../core/widgets/app_status_banner.dart';
+import '../../../../core/widgets/app_sticky_bottom_bar.dart';
+import '../../../../core/widgets/app_step_header.dart';
+import '../../../../core/widgets/fashion_badge.dart';
 import '../../application/try_on_draft_controller.dart';
 import '../../data/models/health_status_model.dart';
 import '../../data/try_on_repository.dart';
@@ -51,9 +57,12 @@ final backendConnectivityProvider =
 /// Primary entry screen (`/`): Select Person & Garment images, view Backend connectivity,
 /// and navigate to Preview or History.
 ///
-/// Implements FR-01, FR-02, FR-03, FR-04, and FR-05 in Phase F02.
+/// Implements FR-01, FR-02, FR-03, FR-04, and FR-05 (UI-02 visual upgrade).
 class UploadScreen extends ConsumerWidget {
   const UploadScreen({super.key});
+
+  /// Width from which the two slot cards are shown side by side.
+  static const double wideBreakpoint = 680;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -61,6 +70,43 @@ class UploadScreen extends ConsumerWidget {
     final config = ref.watch(appConfigProvider);
     final draft = ref.watch(tryOnDraftControllerProvider);
     final draftController = ref.read(tryOnDraftControllerProvider.notifier);
+
+    final personSlot = DraftImageSlotCard(
+      slotKey: const Key('person_image_slot'),
+      pickGalleryButtonKey: const Key('pick_person_gallery_button'),
+      pickCameraButtonKey: const Key('pick_person_camera_button'),
+      removeButtonKey: const Key('remove_person_image_button'),
+      previewImageKey: const Key('person_image_preview'),
+      icon: Icons.person_outline_rounded,
+      title: '1. Ảnh của bạn (Person Image)',
+      subtitle:
+          'Chọn ảnh rõ mặt và dáng người đứng thẳng (JPEG/PNG/WebP ≤ 10 MB)',
+      selectedImage: draft.personImage,
+      isPicking: draft.activePickingSlot == TryOnImageSlot.person,
+      onPickFromGallery: () =>
+          draftController.pickPersonImage(source: ImageSource.gallery),
+      onPickFromCamera: () =>
+          draftController.pickPersonImage(source: ImageSource.camera),
+      onRemove: draftController.removePersonImage,
+    );
+    final garmentSlot = DraftImageSlotCard(
+      slotKey: const Key('garment_image_slot'),
+      pickGalleryButtonKey: const Key('pick_garment_gallery_button'),
+      pickCameraButtonKey: const Key('pick_garment_camera_button'),
+      removeButtonKey: const Key('remove_garment_image_button'),
+      previewImageKey: const Key('garment_image_preview'),
+      icon: Icons.checkroom_rounded,
+      title: '2. Ảnh trang phục (Garment Image)',
+      subtitle:
+          'Chọn ảnh trang phục phẳng hoặc trên nền đơn giản (JPEG/PNG/WebP ≤ 10 MB)',
+      selectedImage: draft.garmentImage,
+      isPicking: draft.activePickingSlot == TryOnImageSlot.garment,
+      onPickFromGallery: () =>
+          draftController.pickGarmentImage(source: ImageSource.gallery),
+      onPickFromCamera: () =>
+          draftController.pickGarmentImage(source: ImageSource.camera),
+      onRemove: draftController.removeGarmentImage,
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -82,108 +128,110 @@ class UploadScreen extends ConsumerWidget {
         ],
       ),
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _BackendConnectivityCard(
-                connectivityAsync: connectivityAsync,
-                baseUrl: config.baseUrl,
-                onRefresh: () => ref.invalidate(backendConnectivityProvider),
-              ),
-              const SizedBox(height: 20),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Chọn ảnh đầu vào',
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.bold,
+        bottom: false,
+        child: Column(
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const AppStepHeader(currentStep: 1),
+                    const SizedBox(height: AppSpacing.md),
+                    _BackendConnectivityCard(
+                      connectivityAsync: connectivityAsync,
+                      baseUrl: config.baseUrl,
+                      onRefresh: () =>
+                          ref.invalidate(backendConnectivityProvider),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Chọn ảnh đầu vào',
+                            style: Theme.of(context).textTheme.titleLarge
+                                ?.copyWith(fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                        _DraftReadinessBadge(draft: draft),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Cung cấp một ảnh chân dung/toàn thân của bạn và một ảnh trang phục muốn thử.',
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
                     ),
+                    if (draft.errorMessage != null) ...[
+                      const SizedBox(height: 12),
+                      AppStatusBanner(
+                        key: const Key('draft_error_banner'),
+                        textKey: const Key('draft_error_text'),
+                        dismissButtonKey: const Key(
+                          'dismiss_draft_error_button',
+                        ),
+                        message: draft.errorMessage!,
+                        onDismiss: draftController.clearError,
+                      ),
+                    ],
+                    const SizedBox(height: AppSpacing.md),
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        if (constraints.maxWidth >= wideBreakpoint) {
+                          return Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: personSlot),
+                              const SizedBox(width: AppSpacing.md),
+                              Expanded(child: garmentSlot),
+                            ],
+                          );
+                        }
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            personSlot,
+                            const SizedBox(height: AppSpacing.md),
+                            garmentSlot,
+                          ],
+                        );
+                      },
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    OutlinedButton.icon(
+                      key: const Key('nav_history_secondary_button'),
+                      onPressed: () => context.push(AppRoutes.history),
+                      icon: const Icon(Icons.collections_bookmark_outlined),
+                      label: const Text('Mở danh sách Lịch sử đã lưu'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            AppStickyBottomBar(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  FilledButton.icon(
+                    key: const Key('nav_preview_button'),
+                    onPressed: draft.isReady
+                        ? () => context.push(AppRoutes.preview)
+                        : null,
+                    icon: const Icon(Icons.visibility_rounded),
+                    label: Text(
+                      draft.isReady
+                          ? 'Xem trước & Xác nhận (2/2 ảnh sẵn sàng)'
+                          : 'Chọn đủ 2 ảnh để tiếp tục (${draft.selectedCount}/2)',
+                    ),
                   ),
-                  _DraftReadinessBadge(draft: draft),
                 ],
               ),
-              const SizedBox(height: 8),
-              Text(
-                'Cung cấp một ảnh chân dung/toàn thân của bạn và một ảnh trang phục muốn thử.',
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-              if (draft.errorMessage != null) ...[
-                const SizedBox(height: 12),
-                _DraftErrorBanner(
-                  message: draft.errorMessage!,
-                  onDismiss: draftController.clearError,
-                ),
-              ],
-              const SizedBox(height: 16),
-              DraftImageSlotCard(
-                slotKey: const Key('person_image_slot'),
-                pickGalleryButtonKey: const Key('pick_person_gallery_button'),
-                pickCameraButtonKey: const Key('pick_person_camera_button'),
-                removeButtonKey: const Key('remove_person_image_button'),
-                previewImageKey: const Key('person_image_preview'),
-                icon: Icons.person_outline_rounded,
-                title: '1. Ảnh của bạn (Person Image)',
-                subtitle:
-                    'Chọn ảnh rõ mặt và dáng người đứng thẳng (JPEG/PNG/WebP ≤ 10 MB)',
-                selectedImage: draft.personImage,
-                isPicking: draft.activePickingSlot == TryOnImageSlot.person,
-                onPickFromGallery: () => draftController.pickPersonImage(
-                  source: ImageSource.gallery,
-                ),
-                onPickFromCamera: () => draftController.pickPersonImage(
-                  source: ImageSource.camera,
-                ),
-                onRemove: draftController.removePersonImage,
-              ),
-              const SizedBox(height: 12),
-              DraftImageSlotCard(
-                slotKey: const Key('garment_image_slot'),
-                pickGalleryButtonKey: const Key('pick_garment_gallery_button'),
-                pickCameraButtonKey: const Key('pick_garment_camera_button'),
-                removeButtonKey: const Key('remove_garment_image_button'),
-                previewImageKey: const Key('garment_image_preview'),
-                icon: Icons.checkroom_rounded,
-                title: '2. Ảnh trang phục (Garment Image)',
-                subtitle:
-                    'Chọn ảnh trang phục phẳng hoặc trên nền đơn giản (JPEG/PNG/WebP ≤ 10 MB)',
-                selectedImage: draft.garmentImage,
-                isPicking: draft.activePickingSlot == TryOnImageSlot.garment,
-                onPickFromGallery: () => draftController.pickGarmentImage(
-                  source: ImageSource.gallery,
-                ),
-                onPickFromCamera: () => draftController.pickGarmentImage(
-                  source: ImageSource.camera,
-                ),
-                onRemove: draftController.removeGarmentImage,
-              ),
-              const SizedBox(height: 24),
-              FilledButton.icon(
-                key: const Key('nav_preview_button'),
-                onPressed: draft.isReady
-                    ? () => context.push(AppRoutes.preview)
-                    : null,
-                icon: const Icon(Icons.visibility_rounded),
-                label: Text(
-                  draft.isReady
-                      ? 'Xem trước & Xác nhận (2/2 ảnh sẵn sàng)'
-                      : 'Chọn đủ 2 ảnh để tiếp tục (${draft.selectedCount}/2)',
-                ),
-              ),
-              const SizedBox(height: 12),
-              OutlinedButton.icon(
-                key: const Key('nav_history_secondary_button'),
-                onPressed: () => context.push(AppRoutes.history),
-                icon: const Icon(Icons.collections_bookmark_outlined),
-                label: const Text('Mở danh sách Lịch sử đã lưu'),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -200,94 +248,16 @@ class _DraftReadinessBadge extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final isReady = draft.isReady;
 
-    return Container(
+    return FashionBadge(
       key: const Key('draft_readiness_badge'),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: isReady
-            ? Colors.green.withValues(alpha: 0.14)
-            : colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(
-          color: isReady ? Colors.green : colorScheme.outlineVariant,
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            isReady ? Icons.check_circle_rounded : Icons.info_outline_rounded,
-            size: 16,
-            color: isReady ? Colors.green : colorScheme.onSurfaceVariant,
-          ),
-          const SizedBox(width: 6),
-          Text(
-            isReady ? 'Sẵn sàng thử đồ' : 'Đã chọn ${draft.selectedCount}/2',
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-              fontWeight: FontWeight.w600,
-              color: isReady ? Colors.green.shade800 : colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ],
-      ),
+      label: isReady ? 'Sẵn sàng thử đồ' : 'Đã chọn ${draft.selectedCount}/2',
+      color: isReady ? AppColors.success : colorScheme.onSurfaceVariant,
+      icon: isReady ? Icons.check_circle_rounded : Icons.info_outline_rounded,
     );
   }
 }
 
-class _DraftErrorBanner extends StatelessWidget {
-  const _DraftErrorBanner({
-    required this.message,
-    required this.onDismiss,
-  });
-
-  final String message;
-  final VoidCallback onDismiss;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return Container(
-      key: const Key('draft_error_banner'),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: colorScheme.errorContainer,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            Icons.warning_amber_rounded,
-            color: colorScheme.onErrorContainer,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              message,
-              key: const Key('draft_error_text'),
-              style: TextStyle(
-                color: colorScheme.onErrorContainer,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ),
-          IconButton(
-            key: const Key('dismiss_draft_error_button'),
-            visualDensity: VisualDensity.compact,
-            onPressed: onDismiss,
-            icon: Icon(
-              Icons.close_rounded,
-              size: 18,
-              color: colorScheme.onErrorContainer,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _BackendConnectivityCard extends StatelessWidget {
+class _BackendConnectivityCard extends StatefulWidget {
   const _BackendConnectivityCard({
     required this.connectivityAsync,
     required this.baseUrl,
@@ -299,34 +269,53 @@ class _BackendConnectivityCard extends StatelessWidget {
   final VoidCallback onRefresh;
 
   @override
+  State<_BackendConnectivityCard> createState() =>
+      _BackendConnectivityCardState();
+}
+
+class _BackendConnectivityCardState extends State<_BackendConnectivityCard> {
+  bool _showEndpoint = false;
+
+  @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final async = widget.connectivityAsync;
+    final isOk = async.hasValue && !async.hasError && !async.isLoading;
+    // Compact when healthy; always expanded while loading or on error.
+    final expanded = !isOk || _showEndpoint;
 
-    return Card(
-      key: const Key('backend_connectivity_card'),
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: colorScheme.outlineVariant),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+    if (isOk && !_showEndpoint) {
+      final snapshot = async.requireValue;
+      final readyLabel = snapshot.readiness != null
+          ? ' • Readiness: ${snapshot.readiness!.status}'
+          : '';
+      return Card(
+        key: const Key('backend_connectivity_card'),
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          side: BorderSide(color: colorScheme.outlineVariant),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          onTap: () => setState(() => _showEndpoint = true),
+          child: Padding(
+            padding: const EdgeInsets.only(left: AppSpacing.md),
+            child: Row(
               children: [
-                Icon(
-                  Icons.cloud_done_outlined,
-                  size: 20,
-                  color: colorScheme.primary,
+                const Icon(
+                  Icons.check_circle_rounded,
+                  color: AppColors.success,
+                  size: 18,
                 ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Kết nối Máy chủ Backend',
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    'Trạng thái: ${snapshot.liveness.status.toUpperCase()}$readyLabel',
+                    key: const Key('backend_status_ok_text'),
+                    style: const TextStyle(
                       fontWeight: FontWeight.w600,
+                      color: AppColors.success,
                     ),
                   ),
                 ),
@@ -334,77 +323,155 @@ class _BackendConnectivityCard extends StatelessWidget {
                   key: const Key('refresh_health_button'),
                   tooltip: 'Kiểm tra lại kết nối',
                   visualDensity: VisualDensity.compact,
-                  onPressed: onRefresh,
+                  onPressed: widget.onRefresh,
                   icon: const Icon(Icons.refresh_rounded, size: 20),
                 ),
               ],
             ),
-            Text(
-              'Endpoint: $baseUrl',
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                fontFamily: 'monospace',
-                color: colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: 8),
-            connectivityAsync.when(
-              loading: () => const Row(
-                children: [
-                  SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+        ),
+      );
+    }
+
+    return Card(
+      key: const Key('backend_connectivity_card'),
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        side: BorderSide(color: colorScheme.outlineVariant),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.sm,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(AppRadius.sm),
+                    onTap: isOk
+                        ? () => setState(() => _showEndpoint = !_showEndpoint)
+                        : null,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.cloud_done_outlined,
+                            size: 20,
+                            color: colorScheme.primary,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Kết nối Máy chủ Backend',
+                              style: Theme.of(context).textTheme.titleSmall
+                                  ?.copyWith(fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
-                  SizedBox(width: 10),
-                  Text('Đang kiểm tra trạng thái Backend (/health)...'),
-                ],
+                ),
+                IconButton(
+                  key: const Key('refresh_health_button'),
+                  tooltip: 'Kiểm tra lại kết nối',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: widget.onRefresh,
+                  icon: const Icon(Icons.refresh_rounded, size: 20),
+                ),
+              ],
+            ),
+            AnimatedSize(
+              duration: AppDurations.normal,
+              alignment: Alignment.topLeft,
+              child: expanded
+                  ? Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Text(
+                        'Endpoint: ${widget.baseUrl}',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          fontFamily: 'monospace',
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    )
+                  : const SizedBox(width: double.infinity),
+            ),
+            async.when(
+              loading: () => const Padding(
+                padding: EdgeInsets.only(bottom: 6),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Text('Đang kiểm tra trạng thái Backend (/health)...'),
+                    ),
+                  ],
+                ),
               ),
               error: (error, _) {
                 final message = error is ApiException
                     ? error.userFriendlyMessage
                     : error.toString();
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(
-                      Icons.error_outline_rounded,
-                      color: colorScheme.error,
-                      size: 18,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Chưa kết nối được Backend: $message',
-                        key: const Key('backend_status_error_text'),
-                        style: TextStyle(color: colorScheme.error),
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        Icons.error_outline_rounded,
+                        color: colorScheme.error,
+                        size: 18,
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Chưa kết nối được Backend: $message',
+                          key: const Key('backend_status_error_text'),
+                          style: TextStyle(color: colorScheme.error),
+                        ),
+                      ),
+                    ],
+                  ),
                 );
               },
               data: (snapshot) {
                 final readyLabel = snapshot.readiness != null
                     ? ' • Readiness: ${snapshot.readiness!.status}'
                     : '';
-                return Row(
-                  children: [
-                    const Icon(
-                      Icons.check_circle_rounded,
-                      color: Colors.green,
-                      size: 18,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'Trạng thái: ${snapshot.liveness.status.toUpperCase()}$readyLabel',
-                        key: const Key('backend_status_ok_text'),
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w600,
-                          color: Colors.green,
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.check_circle_rounded,
+                        color: AppColors.success,
+                        size: 18,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Trạng thái: ${snapshot.liveness.status.toUpperCase()}$readyLabel',
+                          key: const Key('backend_status_ok_text'),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.success,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 );
               },
             ),
