@@ -630,6 +630,7 @@ void main() {
         await tester.pumpAndSettle();
 
         // 3. Default Before/After comparison view renders both Person (Before) and Result (After)
+        expect(find.byKey(const Key('app_step_header')), findsOneWidget);
         expect(
           find.byKey(const Key('comparison_before_after_view')),
           findsOneWidget,
@@ -639,6 +640,37 @@ void main() {
           findsOneWidget,
         );
         expect(find.byKey(const Key('result_after_image')), findsOneWidget);
+
+        // 3b. Switch sub-mode to "Trượt so sánh" (Interactive Split Slider), drag horizontally, then switch back to "Cạnh nhau"
+        await tester.tap(
+          find.byKey(const Key('ui04_before_after_split_slider_button')),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('ui04_split_slider_stage')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('ui04_split_slider_handle')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('result_before_person_image')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('result_after_image')), findsOneWidget);
+
+        await tester.drag(
+          find.byKey(const Key('ui04_split_slider_stage')),
+          const Offset(-80, 0),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.tap(
+          find.byKey(const Key('ui04_before_after_side_by_side_button')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('ui04_split_slider_stage')), findsNothing);
 
         // 4. Switch to "Kết quả AI" (Result Only) mode
         await tester.tap(
@@ -650,6 +682,11 @@ void main() {
           findsOneWidget,
         );
         expect(find.byKey(const Key('result_after_image')), findsOneWidget);
+        expect(find.byKey(const Key('ui04_zoom_hint_badge')), findsOneWidget);
+        expect(
+          find.text('Chụm 2 ngón tay để phóng to (4x)'),
+          findsOneWidget,
+        );
 
         // 5. Switch to "Đầy đủ (3 ảnh)" mode
         await tester.tap(
