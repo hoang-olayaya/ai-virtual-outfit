@@ -513,11 +513,32 @@ void main() {
         await tester.pump(const Duration(milliseconds: 20));
         await tester.pump(const Duration(milliseconds: 20));
 
-        // Poll #1 returned `processing` -> ProcessingScreen displays processing badge
+        // Poll #1 returned `processing` -> ProcessingScreen displays processing badge & UI-03 studio components
         expect(find.text('Đang tạo ảnh thử đồ'), findsOneWidget);
         expect(find.text('Job ID: $jobId'), findsOneWidget);
         expect(
           find.textContaining('AI đang ghép trang phục (Processing)'),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('ui03_progress_card')), findsOneWidget);
+        expect(
+          find.byKey(const Key('ui03_progress_percentage_text')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('ui03_draft_pair_preview')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('ui03_person_mini_thumb')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('ui03_garment_mini_thumb')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('processing_steps_card')),
           findsOneWidget,
         );
 
