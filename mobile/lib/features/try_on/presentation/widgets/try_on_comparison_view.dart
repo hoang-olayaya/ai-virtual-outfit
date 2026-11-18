@@ -6,15 +6,10 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_tokens.dart';
 import '../../application/try_on_result_controller.dart';
 
-/// Reusable widget that renders the generated AI try-on result image and
-/// interactive Before/After comparison panels (FR-08, FR-09, UI-04 upgrade).
-///
-/// Used in `ResultScreen` (Phase F04 / UI-04) and reusable in `HistoryDetailScreen` (Phase F05 / UI-05).
-/// Supports:
-/// - `ResultComparisonMode.resultOnly`: Full-frame AI result with 4x pinch-to-zoom & hint badge.
-/// - `ResultComparisonMode.beforeAfter`: Dual sub-mode toggle between default Side-by-Side
-///   ("Cạnh nhau") and interactive Split-Screen Before/After Slider ("Trượt so sánh").
-/// - `ResultComparisonMode.allThree`: 3-panel Studio collage (Person + Garment -> AI Result).
+/// Matches `.ios-segmented` + `.canvas-stage` in `04_result.html` and `06_history_detail.html` 1:1:
+/// - Single-tier 3-tab iOS `UISegmentedControl`: `Kết quả` | `Song song` | `Kéo trượt`
+/// - Optional status banner slot between the segmented control and `.canvas-stage`
+/// - `.canvas-stage`: `20px` rounded white showcase card with soft shadow.
 class TryOnComparisonView extends StatefulWidget {
   const TryOnComparisonView({
     required this.comparisonMode,
@@ -22,6 +17,7 @@ class TryOnComparisonView extends StatefulWidget {
     this.resultImageBytes,
     this.personImageBytes,
     this.garmentImageBytes,
+    this.bannerSlot,
     super.key,
   });
 
@@ -30,14 +26,62 @@ class TryOnComparisonView extends StatefulWidget {
   final Uint8List? resultImageBytes;
   final Uint8List? personImageBytes;
   final Uint8List? garmentImageBytes;
+  final Widget? bannerSlot;
 
   @override
   State<TryOnComparisonView> createState() => _TryOnComparisonViewState();
 }
 
+enum _IosCompareTab {
+  single, // Kết quả
+  sideBySide, // Song song
+  slider, // Kéo trượt
+}
+
 class _TryOnComparisonViewState extends State<TryOnComparisonView> {
-  bool _isSplitSliderMode = false;
+  _IosCompareTab _activeTab = _IosCompareTab.single;
   double _splitFraction = 0.5;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncTabFromMode(widget.comparisonMode);
+  }
+
+  @override
+  void didUpdateWidget(covariant TryOnComparisonView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.comparisonMode != widget.comparisonMode) {
+      _syncTabFromMode(widget.comparisonMode);
+    }
+  }
+
+  void _syncTabFromMode(ResultComparisonMode mode) {
+    switch (mode) {
+      case ResultComparisonMode.resultOnly:
+        _activeTab = _IosCompareTab.single;
+      case ResultComparisonMode.beforeAfter:
+        if (_activeTab != _IosCompareTab.slider) {
+          _activeTab = _IosCompareTab.sideBySide;
+        }
+      case ResultComparisonMode.allThree:
+        _activeTab = _IosCompareTab.slider;
+    }
+  }
+
+  void _selectTab(_IosCompareTab tab) {
+    setState(() {
+      _activeTab = tab;
+    });
+    switch (tab) {
+      case _IosCompareTab.single:
+        widget.onModeChanged(ResultComparisonMode.resultOnly);
+      case _IosCompareTab.sideBySide:
+        widget.onModeChanged(ResultComparisonMode.beforeAfter);
+      case _IosCompareTab.slider:
+        widget.onModeChanged(ResultComparisonMode.allThree);
+    }
+  }
 
   void _updateSplitFraction(double localDx, double maxWidth) {
     if (maxWidth <= 0) {
@@ -56,195 +100,116 @@ class _TryOnComparisonViewState extends State<TryOnComparisonView> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _ComparisonModeSelector(
-          currentMode: widget.comparisonMode,
-          onModeChanged: widget.onModeChanged,
+        // .ios-segmented: Kết quả | Song song | Kéo trượt
+        _IosSegmentedControl(
+          activeTab: _activeTab,
+          onSelectSingle: () => _selectTab(_IosCompareTab.single),
+          onSelectSideBySide: () => _selectTab(_IosCompareTab.sideBySide),
+          onSelectSlider: () => _selectTab(_IosCompareTab.slider),
         ),
-        const SizedBox(height: AppSpacing.sm),
+        if (widget.bannerSlot != null) ...[
+          const SizedBox(height: 10),
+          widget.bannerSlot!,
+        ],
+        const SizedBox(height: 10),
+        // .canvas-stage
         Expanded(
-          child: _buildModeContent(context),
+          child: Container(
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surface,
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x0D000000),
+                  blurRadius: 16,
+                  offset: Offset(0, 4),
+                ),
+              ],
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: _buildStageContent(context),
+          ),
         ),
       ],
     );
   }
 
-  Widget _buildModeContent(BuildContext context) {
-    switch (widget.comparisonMode) {
-      case ResultComparisonMode.resultOnly:
-        return _SingleResultPanel(
+  Widget _buildStageContent(BuildContext context) {
+    switch (_activeTab) {
+      case _IosCompareTab.single:
+        return _SingleResultStage(
           resultBytes: widget.resultImageBytes,
         );
-      case ResultComparisonMode.beforeAfter:
-        return Column(
-          key: const Key('comparison_before_after_view'),
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _BeforeAfterSubModeToggle(
-              isSplitSliderMode: _isSplitSliderMode,
-              onSelectSideBySide: () {
-                if (_isSplitSliderMode) {
-                  setState(() {
-                    _isSplitSliderMode = false;
-                  });
-                }
-              },
-              onSelectSplitSlider: () {
-                if (!_isSplitSliderMode) {
-                  setState(() {
-                    _isSplitSliderMode = true;
-                  });
-                }
-              },
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Expanded(
-              child: _isSplitSliderMode
-                  ? _InteractiveSplitComparisonStage(
-                      personBytes: widget.personImageBytes,
-                      resultBytes: widget.resultImageBytes,
-                      splitFraction: _splitFraction,
-                      onUpdateFraction: _updateSplitFraction,
-                    )
-                  : Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Expanded(
-                          child: _ImageComparisonCard(
-                            cardKey: const Key('result_before_person_card'),
-                            imageKey: const Key('result_before_person_image'),
-                            badgeLabel: 'TRƯỚC (Ảnh gốc)',
-                            icon: Icons.person_outline_rounded,
-                            bytes: widget.personImageBytes,
-                            emptyMessage: 'Chưa có ảnh gốc để đối chiếu',
-                            isHighlighted: false,
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                        Expanded(
-                          child: _ImageComparisonCard(
-                            cardKey: const Key('result_after_card'),
-                            imageKey: const Key('result_after_image'),
-                            badgeLabel: 'SAU (Kết quả AI)',
-                            icon: Icons.auto_awesome_rounded,
-                            bytes: widget.resultImageBytes,
-                            emptyMessage: 'Chưa có ảnh kết quả',
-                            isHighlighted: true,
-                          ),
-                        ),
-                      ],
-                    ),
-            ),
-          ],
+      case _IosCompareTab.sideBySide:
+        return _SideBySideStage(
+          personBytes: widget.personImageBytes,
+          resultBytes: widget.resultImageBytes,
         );
-      case ResultComparisonMode.allThree:
-        return Row(
-          key: const Key('comparison_all_three_view'),
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              flex: 4,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    child: _ImageComparisonCard(
-                      cardKey: const Key('result_before_person_card'),
-                      imageKey: const Key('result_before_person_image'),
-                      badgeLabel: '1. Ảnh của bạn',
-                      icon: Icons.person_outline_rounded,
-                      bytes: widget.personImageBytes,
-                      emptyMessage: 'Không có ảnh người',
-                      isHighlighted: false,
-                      compact: true,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  Expanded(
-                    child: _ImageComparisonCard(
-                      cardKey: const Key('result_input_garment_card'),
-                      imageKey: const Key('result_input_garment_image'),
-                      badgeLabel: '2. Trang phục',
-                      icon: Icons.checkroom_rounded,
-                      bytes: widget.garmentImageBytes,
-                      emptyMessage: 'Không có ảnh đồ',
-                      isHighlighted: false,
-                      compact: true,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(
-              flex: 6,
-              child: _ImageComparisonCard(
-                cardKey: const Key('result_after_card'),
-                imageKey: const Key('result_after_image'),
-                badgeLabel: '3. Kết quả Thử đồ AI',
-                icon: Icons.auto_awesome_rounded,
-                bytes: widget.resultImageBytes,
-                emptyMessage: 'Chưa có ảnh kết quả',
-                isHighlighted: true,
-              ),
-            ),
-          ],
+      case _IosCompareTab.slider:
+        return _InteractiveSplitComparisonStage(
+          personBytes: widget.personImageBytes,
+          garmentBytes: widget.garmentImageBytes,
+          resultBytes: widget.resultImageBytes,
+          splitFraction: _splitFraction,
+          onUpdateFraction: _updateSplitFraction,
         );
     }
   }
 }
 
-class _ComparisonModeSelector extends StatelessWidget {
-  const _ComparisonModeSelector({
-    required this.currentMode,
-    required this.onModeChanged,
+/// Native iOS `UISegmentedControl` matching `.ios-segmented` in `04_result.html` 1:1.
+class _IosSegmentedControl extends StatelessWidget {
+  const _IosSegmentedControl({
+    required this.activeTab,
+    required this.onSelectSingle,
+    required this.onSelectSideBySide,
+    required this.onSelectSlider,
   });
 
-  final ResultComparisonMode currentMode;
-  final ValueChanged<ResultComparisonMode> onModeChanged;
+  final _IosCompareTab activeTab;
+  final VoidCallback onSelectSingle;
+  final VoidCallback onSelectSideBySide;
+  final VoidCallback onSelectSlider;
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final isLight = Theme.of(context).brightness == Brightness.light;
 
     return Container(
       key: const Key('comparison_mode_selector'),
-      padding: const EdgeInsets.all(AppSpacing.xs),
+      padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(
-          color: colorScheme.outlineVariant.withValues(alpha: 0.6),
-        ),
+        color: isLight
+            ? AppColors.fillTertiaryLight
+            : AppColors.fillTertiaryDark,
+        borderRadius: BorderRadius.circular(9),
       ),
       child: Row(
         children: [
           Expanded(
-            child: _ModeTabButton(
+            child: _SegButton(
               buttonKey: const Key('compare_mode_result_only_button'),
-              icon: Icons.photo_outlined,
-              label: 'Kết quả AI',
-              isSelected: currentMode == ResultComparisonMode.resultOnly,
-              onTap: () => onModeChanged(ResultComparisonMode.resultOnly),
+              label: 'Kết quả',
+              isSelected: activeTab == _IosCompareTab.single,
+              onTap: onSelectSingle,
             ),
           ),
-          const SizedBox(width: AppSpacing.xs),
           Expanded(
-            child: _ModeTabButton(
+            child: _SegButton(
               buttonKey: const Key('compare_mode_before_after_button'),
-              icon: Icons.compare_rounded,
-              label: 'Trước / Sau',
-              isSelected: currentMode == ResultComparisonMode.beforeAfter,
-              onTap: () => onModeChanged(ResultComparisonMode.beforeAfter),
+              secondaryKey: const Key('ui04_before_after_side_by_side_button'),
+              label: 'Song song',
+              isSelected: activeTab == _IosCompareTab.sideBySide,
+              onTap: onSelectSideBySide,
             ),
           ),
-          const SizedBox(width: AppSpacing.xs),
           Expanded(
-            child: _ModeTabButton(
+            child: _SegButton(
               buttonKey: const Key('compare_mode_all_three_button'),
-              icon: Icons.dashboard_customize_outlined,
-              label: 'Đầy đủ (3 ảnh)',
-              isSelected: currentMode == ResultComparisonMode.allThree,
-              onTap: () => onModeChanged(ResultComparisonMode.allThree),
+              secondaryKey: const Key('ui04_before_after_split_slider_button'),
+              label: 'Kéo trượt',
+              isSelected: activeTab == _IosCompareTab.slider,
+              onTap: onSelectSlider,
             ),
           ),
         ],
@@ -253,235 +218,307 @@ class _ComparisonModeSelector extends StatelessWidget {
   }
 }
 
-class _ModeTabButton extends StatelessWidget {
-  const _ModeTabButton({
+class _SegButton extends StatelessWidget {
+  const _SegButton({
     required this.buttonKey,
-    required this.icon,
     required this.label,
     required this.isSelected,
     required this.onTap,
+    this.secondaryKey,
   });
 
   final Key buttonKey;
-  final IconData icon;
+  final Key? secondaryKey;
   final String label;
   final bool isSelected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final scheme = Theme.of(context).colorScheme;
+    final isLight = scheme.brightness == Brightness.light;
+    final knobColor = isLight ? Colors.white : const Color(0xFF636366);
 
     return AnimatedContainer(
       duration: AppDurations.fast,
       decoration: BoxDecoration(
-        color: isSelected ? colorScheme.primaryContainer : Colors.transparent,
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        boxShadow: isSelected ? AppShadows.soft : null,
+        color: isSelected ? knobColor : Colors.transparent,
+        borderRadius: BorderRadius.circular(7),
+        boxShadow: isSelected
+            ? const [
+                BoxShadow(
+                  color: Color(0x1F000000),
+                  blurRadius: 8,
+                  offset: Offset(0, 3),
+                ),
+                BoxShadow(
+                  color: Color(0x0A000000),
+                  blurRadius: 1,
+                  offset: Offset(0, 3),
+                ),
+              ]
+            : null,
       ),
       child: Material(
         color: Colors.transparent,
-        borderRadius: BorderRadius.circular(AppRadius.sm),
+        borderRadius: BorderRadius.circular(7),
         child: InkWell(
           key: buttonKey,
-          borderRadius: BorderRadius.circular(AppRadius.sm),
+          borderRadius: BorderRadius.circular(7),
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  icon,
-                  size: 16,
-                  color: isSelected
-                      ? colorScheme.onPrimaryContainer
-                      : colorScheme.onSurfaceVariant,
+            key: secondaryKey,
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+            child: Center(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                  color: scheme.onSurface,
                 ),
-                const SizedBox(width: 4),
-                Flexible(
-                  child: Text(
-                    label,
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      fontWeight: isSelected
-                          ? FontWeight.w700
-                          : FontWeight.w500,
-                      color: isSelected
-                          ? colorScheme.onPrimaryContainer
-                          : colorScheme.onSurfaceVariant,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Tab 1: `Kết quả` (`.stage-single` in `04_result.html`).
+class _SingleResultStage extends StatelessWidget {
+  const _SingleResultStage({required this.resultBytes});
+
+  final Uint8List? resultBytes;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasImage = resultBytes != null && resultBytes!.isNotEmpty;
+
+    return Container(
+      key: const Key('comparison_result_only_view'),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFFE5F1FF), Color(0xFFF5E8FF)],
+        ),
+      ),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (hasImage)
+            InteractiveViewer(
+              minScale: 1.0,
+              maxScale: 4.0,
+              child: Image.memory(
+                resultBytes!,
+                key: const Key('result_after_image'),
+                fit: BoxFit.contain,
+                errorBuilder: (context, error, stackTrace) =>
+                    const Center(child: Icon(Icons.broken_image_outlined)),
+              ),
+            )
+          else
+            const Center(
+              child: Text(
+                'Ảnh kết quả đã ghép',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+              ),
+            ),
+          Positioned(
+            bottom: 10,
+            left: 12,
+            right: 12,
+            child: IgnorePointer(
+              child: Center(
+                child: Container(
+                  key: const Key('ui04_zoom_hint_badge'),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.85),
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                  ),
+                  child: const Text(
+                    'Chụm 2 ngón tay để phóng to (4x)',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0x993C3C43),
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
-              ],
+              ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }
 }
 
-class _BeforeAfterSubModeToggle extends StatelessWidget {
-  const _BeforeAfterSubModeToggle({
-    required this.isSplitSliderMode,
-    required this.onSelectSideBySide,
-    required this.onSelectSplitSlider,
+/// Tab 2: `Song song` (`.stage-sbs` in `04_result.html`).
+class _SideBySideStage extends StatelessWidget {
+  const _SideBySideStage({
+    required this.personBytes,
+    required this.resultBytes,
   });
 
-  final bool isSplitSliderMode;
-  final VoidCallback onSelectSideBySide;
-  final VoidCallback onSelectSplitSlider;
+  final Uint8List? personBytes;
+  final Uint8List? resultBytes;
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final hasPerson = personBytes != null && personBytes!.isNotEmpty;
+    final hasResult = resultBytes != null && resultBytes!.isNotEmpty;
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final showHelperText = constraints.maxWidth >= 420;
-        return Row(
-          mainAxisAlignment: MainAxisAlignment.end,
-          children: [
-            if (showHelperText) ...[
-              Flexible(
-                child: Text(
-                  isSplitSliderMode
-                      ? 'Kéo thanh trượt ngang để đối chiếu chi tiết'
-                      : 'Chế độ hiển thị song song 2 khung hình',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
+    return Container(
+      key: const Key('comparison_before_after_view'),
+      color: AppColors.borderLight,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Left pane: Trước
+          Expanded(
+            child: Container(
+              key: const Key('result_before_person_card'),
+              color: const Color(0xFFE5F1FF),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (hasPerson)
+                    Image.memory(
+                      personBytes!,
+                      key: const Key('result_before_person_image'),
+                      fit: BoxFit.contain,
+                    )
+                  else
+                    const Center(
+                      child: Text(
+                        'Trước',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF0040DD),
+                        ),
+                      ),
+                    ),
+                  Positioned(
+                    top: 8,
+                    left: 8,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.85),
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
+                      ),
+                      child: const Text(
+                        'Trước',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF0040DD),
+                        ),
+                      ),
+                    ),
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-            ],
-            Flexible(
-              child: Container(
-                padding: const EdgeInsets.all(2),
-                decoration: BoxDecoration(
-                  color: colorScheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(AppRadius.pill),
-                  border: Border.all(color: colorScheme.outlineVariant),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Flexible(
-                      child: _SubModePillButton(
-                        buttonKey: const Key(
-                          'ui04_before_after_side_by_side_button',
-                        ),
-                        icon: Icons.view_column_rounded,
-                        label: 'Cạnh nhau',
-                        isSelected: !isSplitSliderMode,
-                        onTap: onSelectSideBySide,
-                      ),
-                    ),
-                    const SizedBox(width: 2),
-                    Flexible(
-                      child: _SubModePillButton(
-                        buttonKey: const Key(
-                          'ui04_before_after_split_slider_button',
-                        ),
-                        icon: Icons.compare_rounded,
-                        label: 'Trượt so sánh',
-                        isSelected: isSplitSliderMode,
-                        onTap: onSelectSplitSlider,
-                      ),
-                    ),
-                  ],
-                ),
+                ],
               ),
             ),
-          ],
-        );
-      },
-    );
-  }
-}
-
-class _SubModePillButton extends StatelessWidget {
-  const _SubModePillButton({
-    required this.buttonKey,
-    required this.icon,
-    required this.label,
-    required this.isSelected,
-    required this.onTap,
-  });
-
-  final Key buttonKey;
-  final IconData icon;
-  final String label;
-  final bool isSelected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return Material(
-      color: isSelected ? colorScheme.primary : Colors.transparent,
-      borderRadius: BorderRadius.circular(AppRadius.pill),
-      child: InkWell(
-        key: buttonKey,
-        borderRadius: BorderRadius.circular(AppRadius.pill),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                icon,
-                size: 14,
-                color: isSelected
-                    ? colorScheme.onPrimary
-                    : colorScheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: 4),
-              Flexible(
-                child: Text(
-                  label,
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                    color: isSelected
-                        ? colorScheme.onPrimary
-                        : colorScheme.onSurfaceVariant,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
           ),
-        ),
+          const SizedBox(width: 1),
+          // Right pane: Sau
+          Expanded(
+            child: Container(
+              key: const Key('result_after_card'),
+              color: const Color(0xFFF5E8FF),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (hasResult)
+                    Image.memory(
+                      resultBytes!,
+                      key: const Key('result_after_image'),
+                      fit: BoxFit.contain,
+                    )
+                  else
+                    const Center(
+                      child: Text(
+                        'Sau',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF5E2B97),
+                        ),
+                      ),
+                    ),
+                  Positioned(
+                    top: 8,
+                    right: 8,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.primary.withValues(alpha: 0.90),
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
+                      ),
+                      child: const Text(
+                        'Sau',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
 }
 
+/// Tab 3: `Kéo trượt` (interactive split slider stage).
 class _InteractiveSplitComparisonStage extends StatelessWidget {
   const _InteractiveSplitComparisonStage({
     required this.personBytes,
+    required this.garmentBytes,
     required this.resultBytes,
     required this.splitFraction,
     required this.onUpdateFraction,
   });
 
   final Uint8List? personBytes;
+  final Uint8List? garmentBytes;
   final Uint8List? resultBytes;
   final double splitFraction;
   final void Function(double localDx, double maxWidth) onUpdateFraction;
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final hasPerson = personBytes != null && personBytes!.isNotEmpty;
+    final hasGarment = garmentBytes != null && garmentBytes!.isNotEmpty;
+    final hasResult = resultBytes != null && resultBytes!.isNotEmpty;
 
     return LayoutBuilder(
+      key: const Key('comparison_all_three_view'),
       builder: (context, constraints) {
         final maxWidth = constraints.maxWidth;
         final dividerX = (maxWidth * splitFraction).clamp(0.0, maxWidth);
@@ -497,30 +534,58 @@ class _InteractiveSplitComparisonStage extends StatelessWidget {
             fit: StackFit.expand,
             children: [
               // Base layer: BEFORE (Person image)
-              _ImageComparisonCard(
-                cardKey: const Key('result_before_person_card'),
-                imageKey: const Key('result_before_person_image'),
-                badgeLabel: 'TRƯỚC (Ảnh gốc)',
-                icon: Icons.person_outline_rounded,
-                bytes: personBytes,
-                emptyMessage: 'Chưa có ảnh gốc để đối chiếu',
-                isHighlighted: false,
-                badgeAlignment: Alignment.topLeft,
+              Container(
+                key: const Key('result_before_person_card'),
+                color: const Color(0xFFE5F1FF),
+                child: hasPerson
+                    ? Image.memory(
+                        personBytes!,
+                        key: const Key('result_before_person_image'),
+                        fit: BoxFit.contain,
+                      )
+                    : const Center(child: Text('Trước')),
               ),
-              // Clipped overlay layer: AFTER (AI Result image on the right side)
+              // Clipped overlay layer: AFTER (Result image)
               ClipRect(
                 clipper: _SplitRectClipper(splitFraction: splitFraction),
-                child: _ImageComparisonCard(
-                  cardKey: const Key('result_after_card'),
-                  imageKey: const Key('result_after_image'),
-                  badgeLabel: 'SAU (Kết quả AI)',
-                  icon: Icons.auto_awesome_rounded,
-                  bytes: resultBytes,
-                  emptyMessage: 'Chưa có ảnh kết quả',
-                  isHighlighted: true,
-                  badgeAlignment: Alignment.topRight,
+                child: Container(
+                  key: const Key('result_after_card'),
+                  color: const Color(0xFFF5E8FF),
+                  child: hasResult
+                      ? Image.memory(
+                          resultBytes!,
+                          key: const Key('result_after_image'),
+                          fit: BoxFit.contain,
+                        )
+                      : const Center(child: Text('Sau')),
                 ),
               ),
+              // Garment mini pill badge in bottom-left corner
+              if (hasGarment)
+                Positioned(
+                  bottom: 10,
+                  left: 10,
+                  child: Container(
+                    key: const Key('result_input_garment_card'),
+                    width: 40,
+                    height: 52,
+                    padding: const EdgeInsets.all(2),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.90),
+                      borderRadius: BorderRadius.circular(8),
+                      boxShadow: AppShadows.soft,
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(6),
+                      child: Image.memory(
+                        garmentBytes!,
+                        key: const Key('result_input_garment_image'),
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                  ),
+                ),
               // Vertical divider line + circular drag handle
               Positioned(
                 left: (dividerX - 18).clamp(0.0, maxWidth),
@@ -532,16 +597,8 @@ class _InteractiveSplitComparisonStage extends StatelessWidget {
                     alignment: Alignment.center,
                     children: [
                       Container(
-                        width: 2.5,
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.35),
-                              blurRadius: 4,
-                            ),
-                          ],
-                        ),
+                        width: 2,
+                        color: Colors.white,
                       ),
                       Container(
                         key: const Key('ui04_split_slider_handle'),
@@ -549,14 +606,16 @@ class _InteractiveSplitComparisonStage extends StatelessWidget {
                         height: 34,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          gradient: AppGradients.primary,
-                          border: Border.all(color: Colors.white, width: 2),
-                          boxShadow: AppShadows.soft,
+                          color: Colors.white,
+                          border: Border.all(
+                            color: AppColors.primary.withValues(alpha: 0.30),
+                          ),
+                          boxShadow: AppShadows.segmentedKnob,
                         ),
-                        child: Icon(
+                        child: const Icon(
                           Icons.swap_horiz_rounded,
                           size: 18,
-                          color: colorScheme.onPrimary,
+                          color: AppColors.primary,
                         ),
                       ),
                     ],
@@ -585,247 +644,5 @@ class _SplitRectClipper extends CustomClipper<Rect> {
   @override
   bool shouldReclip(covariant _SplitRectClipper oldClipper) {
     return oldClipper.splitFraction != splitFraction;
-  }
-}
-
-class _SingleResultPanel extends StatelessWidget {
-  const _SingleResultPanel({
-    required this.resultBytes,
-  });
-
-  final Uint8List? resultBytes;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      key: const Key('comparison_result_only_view'),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          _ImageComparisonCard(
-            cardKey: const Key('result_after_card'),
-            imageKey: const Key('result_after_image'),
-            badgeLabel: 'Ảnh kết quả thử trang phục (Zoom / Pan)',
-            icon: Icons.auto_awesome_rounded,
-            bytes: resultBytes,
-            emptyMessage: 'Chưa có ảnh kết quả',
-            isHighlighted: true,
-            enableInteractiveZoom: true,
-          ),
-          Positioned(
-            bottom: AppSpacing.md,
-            left: AppSpacing.md,
-            right: AppSpacing.md,
-            child: IgnorePointer(
-              child: Center(
-                child: Container(
-                  key: const Key('ui04_zoom_hint_badge'),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.65),
-                    borderRadius: BorderRadius.circular(AppRadius.pill),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.pinch_outlined,
-                        size: 14,
-                        color: Colors.white,
-                      ),
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: Text(
-                          'Chụm 2 ngón tay để phóng to (4x)',
-                          style: Theme.of(context).textTheme.labelSmall
-                              ?.copyWith(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w600,
-                              ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ImageComparisonCard extends StatelessWidget {
-  const _ImageComparisonCard({
-    required this.cardKey,
-    required this.imageKey,
-    required this.badgeLabel,
-    required this.icon,
-    required this.bytes,
-    required this.emptyMessage,
-    required this.isHighlighted,
-    this.compact = false,
-    this.enableInteractiveZoom = false,
-    this.badgeAlignment = Alignment.topLeft,
-  });
-
-  final Key cardKey;
-  final Key imageKey;
-  final String badgeLabel;
-  final IconData icon;
-  final Uint8List? bytes;
-  final String emptyMessage;
-  final bool isHighlighted;
-  final bool compact;
-  final bool enableInteractiveZoom;
-  final Alignment badgeAlignment;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final hasImage = bytes != null && bytes!.isNotEmpty;
-
-    return Card(
-      key: cardKey,
-      elevation: 0,
-      margin: EdgeInsets.zero,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        side: BorderSide(
-          color: isHighlighted
-              ? colorScheme.primary
-              : colorScheme.outlineVariant,
-          width: isHighlighted ? 1.5 : 1.0,
-        ),
-      ),
-      child: Padding(
-        padding: EdgeInsets.all(compact ? 4 : 6),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(AppRadius.sm),
-          child: Container(
-            color: colorScheme.surfaceContainerHighest,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                if (hasImage)
-                  enableInteractiveZoom
-                      ? InteractiveViewer(
-                          minScale: 1.0,
-                          maxScale: 4.0,
-                          child: _buildMemoryImage(colorScheme),
-                        )
-                      : _buildMemoryImage(colorScheme)
-                else
-                  Center(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.all(8),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            icon,
-                            size: compact ? 24 : 36,
-                            color: colorScheme.onSurfaceVariant,
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            emptyMessage,
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(
-                                  color: colorScheme.onSurfaceVariant,
-                                ),
-                            textAlign: TextAlign.center,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                Align(
-                  alignment: badgeAlignment,
-                  child: Padding(
-                    padding: EdgeInsets.all(compact ? 6 : 8),
-                    child: Container(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: compact ? 8 : 10,
-                        vertical: compact ? 3 : 5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: isHighlighted
-                            ? AppColors.primary.withValues(alpha: 0.88)
-                            : colorScheme.surface.withValues(alpha: 0.88),
-                        borderRadius: BorderRadius.circular(AppRadius.pill),
-                        border: Border.all(
-                          color: isHighlighted
-                              ? Colors.white.withValues(alpha: 0.25)
-                              : colorScheme.outlineVariant,
-                        ),
-                        boxShadow: AppShadows.soft,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            icon,
-                            size: compact ? 13 : 15,
-                            color: isHighlighted
-                                ? Colors.white
-                                : colorScheme.onSurface,
-                          ),
-                          const SizedBox(width: 4),
-                          Flexible(
-                            child: Text(
-                              badgeLabel,
-                              style:
-                                  (compact
-                                          ? Theme.of(
-                                              context,
-                                            ).textTheme.labelSmall
-                                          : Theme.of(
-                                              context,
-                                            ).textTheme.labelMedium)
-                                      ?.copyWith(
-                                        fontWeight: FontWeight.w700,
-                                        color: isHighlighted
-                                            ? Colors.white
-                                            : colorScheme.onSurface,
-                                      ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildMemoryImage(ColorScheme colorScheme) {
-    return Image.memory(
-      bytes!,
-      key: imageKey,
-      fit: BoxFit.contain,
-      width: double.infinity,
-      height: double.infinity,
-      errorBuilder: (context, error, stackTrace) => Center(
-        child: Icon(
-          Icons.broken_image_outlined,
-          size: 36,
-          color: colorScheme.error,
-        ),
-      ),
-    );
   }
 }

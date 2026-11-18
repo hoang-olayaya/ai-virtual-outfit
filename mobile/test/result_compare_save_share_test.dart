@@ -707,22 +707,26 @@ void main() {
         );
         expect(find.byKey(const Key('result_after_image')), findsOneWidget);
 
-        // 6. Tap "Lưu kết quả" -> shows saved badge & snackbar
+        // 6. Tap "Lưu vào Tủ đồ" -> shows saved banner & locks button
         await tester.tap(find.byKey(const Key('result_save_button')));
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('result_saved_badge')), findsOneWidget);
-        expect(find.text('Đã lưu vào Lịch sử'), findsOneWidget);
+        expect(find.text('✓ Đã lưu vào Tủ đồ'), findsOneWidget);
 
-        // 7. Tap "Chia sẻ ảnh" -> writes temp file and invokes SharePlus launcher
+        // 7. Tap "Chia sẻ" -> writes temp file and invokes SharePlus launcher
         await tester.tap(find.byKey(const Key('result_share_button')));
         await tester.pumpAndSettle();
         expect(capturedShareParams, isNotNull);
         expect(capturedShareParams!.files!.single.path, endsWith('.png'));
 
-        // 8. Tap "Thử lại bộ trang phục khác" -> navigates to UploadScreen with valid draft preserved
+        // 8. Tap "Thử bộ khác" -> opens iOS Action Sheet -> select keep person image -> UploadScreen
         await tester.tap(find.byKey(const Key('result_try_again_button')));
         await tester.pumpAndSettle();
-        expect(find.text('Chọn ảnh đầu vào'), findsOneWidget);
+        await tester.tap(
+          find.byKey(const Key('sheet_try_again_keep_person_action')),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Thử Đồ Ảo'), findsOneWidget);
         expect(find.textContaining('keep_person.png'), findsOneWidget);
         expect(find.textContaining('keep_garment.png'), findsOneWidget);
       },
@@ -836,12 +840,12 @@ void main() {
           findsNothing,
         );
 
-        // 4. Tap quick Preview swap button in AppBar -> navigates directly to PreviewScreen (/preview)
+        // 4. Tap quick Preview swap button in Navbar -> navigates directly to PreviewScreen (/preview)
         await tester.tap(
           find.byKey(const Key('result_try_again_preview_button')),
         );
         await tester.pumpAndSettle();
-        expect(find.text('Xem trước ảnh đã chọn'), findsOneWidget);
+        expect(find.text('Kiểm Tra'), findsOneWidget);
         expect(find.textContaining('preview_person.png'), findsOneWidget);
         expect(find.textContaining('preview_garment.png'), findsOneWidget);
       },

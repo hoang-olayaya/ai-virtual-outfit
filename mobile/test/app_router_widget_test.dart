@@ -251,7 +251,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // 1. UploadScreen is shown with healthy Backend status
-      expect(find.text('AI Virtual Outfit Preview'), findsOneWidget);
+      expect(find.text('Thử Đồ Ảo'), findsOneWidget);
       expect(find.byKey(const Key('backend_status_ok_text')), findsOneWidget);
       expect(
         find.textContaining('Trạng thái: OK • Readiness: ready'),
@@ -274,7 +274,7 @@ void main() {
       await tester.ensureVisible(find.byKey(const Key('nav_preview_button')));
       await tester.tap(find.byKey(const Key('nav_preview_button')));
       await tester.pumpAndSettle();
-      expect(find.text('Xem trước ảnh đã chọn'), findsOneWidget);
+      expect(find.text('Kiểm Tra'), findsOneWidget);
 
       // 3. Submit on PreviewScreen -> navigates to ProcessingScreen (/processing/:jobId)
       await tester.tap(
@@ -282,40 +282,36 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
-      expect(find.text('Đang tạo ảnh thử đồ'), findsOneWidget);
-      expect(
-        find.text('Job ID: ${PreviewScreen.sampleDemoJobId}'),
-        findsOneWidget,
-      );
+      expect(find.text('Đang Ghép Trang Phục'), findsOneWidget);
 
       // 4. Advance polling timer -> automatically transitions to ResultScreen (/result/:jobId)
       await tester.pump(const Duration(milliseconds: 250));
       await tester.pumpAndSettle();
-      expect(find.text('Kết quả thử trang phục'), findsOneWidget);
-      expect(
-        find.text('Job ID: ${PreviewScreen.sampleDemoJobId}'),
-        findsOneWidget,
-      );
+      expect(find.text('Kết Quả'), findsOneWidget);
 
-      // 5. Tap "Try Again" to return to UploadScreen (/)
+      // 5. Tap "Thử bộ khác" -> select keep person image on iOS Action Sheet -> UploadScreen (/)
       await tester.tap(find.byKey(const Key('result_try_again_button')));
       await tester.pumpAndSettle();
-      expect(find.text('Chọn ảnh đầu vào'), findsOneWidget);
+      await tester.tap(
+        find.byKey(const Key('sheet_try_again_keep_person_action')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Thử Đồ Ảo'), findsOneWidget);
 
       // 6. Navigate to HistoryScreen (/history)
       await tester.tap(find.byKey(const Key('nav_history_button')));
       await tester.pumpAndSettle();
-      expect(find.text('Lịch sử đã lưu'), findsOneWidget);
+      expect(find.text('Tủ Đồ Đã Lưu'), findsOneWidget);
 
       // 7. Navigate to HistoryDetailScreen (/history/:jobId)
       await tester.tap(find.byKey(const Key('history_open_detail_button')));
       await tester.pumpAndSettle();
-      expect(find.text('Chi tiết kết quả đã lưu'), findsOneWidget);
+      expect(find.text('Chi Tiết'), findsOneWidget);
 
       // 8. Pop back to HistoryScreen
       await tester.tap(find.byKey(const Key('history_detail_back_button')));
       await tester.pumpAndSettle();
-      expect(find.text('Lịch sử đã lưu'), findsOneWidget);
+      expect(find.text('Tủ Đồ Đã Lưu'), findsOneWidget);
     },
   );
 

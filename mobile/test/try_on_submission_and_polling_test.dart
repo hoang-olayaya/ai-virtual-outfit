@@ -513,50 +513,28 @@ void main() {
         await tester.pump(const Duration(milliseconds: 20));
         await tester.pump(const Duration(milliseconds: 20));
 
-        // Poll #1 returned `processing` -> ProcessingScreen displays processing badge & UI-03 studio components
-        expect(find.text('Đang tạo ảnh thử đồ'), findsOneWidget);
-        expect(find.text('Job ID: $jobId'), findsOneWidget);
-        expect(
-          find.textContaining('AI đang ghép trang phục (Processing)'),
-          findsOneWidget,
-        );
+        // Poll #1 returned `processing` -> ProcessingScreen displays Apple iOS HIG processing stage
+        expect(find.text('Đang Ghép Trang Phục'), findsOneWidget);
+        expect(find.text('Đang tổng hợp hình ảnh...'), findsOneWidget);
         expect(find.byKey(const Key('ui03_progress_card')), findsOneWidget);
-        expect(
-          find.byKey(const Key('ui03_progress_percentage_text')),
-          findsOneWidget,
-        );
-        expect(
-          find.byKey(const Key('ui03_draft_pair_preview')),
-          findsOneWidget,
-        );
-        expect(
-          find.byKey(const Key('ui03_person_mini_thumb')),
-          findsOneWidget,
-        );
-        expect(
-          find.byKey(const Key('ui03_garment_mini_thumb')),
-          findsOneWidget,
-        );
         expect(
           find.byKey(const Key('processing_steps_card')),
           findsOneWidget,
         );
 
-        // Advance to Poll #2 -> transient network error banner appears while keeping Job ID
+        // Advance to Poll #2 -> transient network error banner appears
         await tester.pump(const Duration(milliseconds: 210));
         await tester.pump(const Duration(milliseconds: 10));
         expect(
           find.byKey(const Key('processing_network_warning_banner')),
           findsOneWidget,
         );
-        expect(find.text('Job ID: $jobId'), findsOneWidget);
 
         // Advance to Poll #3 -> `succeeded` -> auto-navigates to ResultScreen
         await tester.pump(const Duration(milliseconds: 210));
         await tester.pumpAndSettle();
 
-        expect(find.text('Kết quả thử trang phục'), findsOneWidget);
-        expect(find.text('Job ID: $jobId'), findsOneWidget);
+        expect(find.text('Kết Quả'), findsOneWidget);
       },
     );
 
@@ -635,7 +613,7 @@ void main() {
         // ProcessingScreen shows terminal failure card
         expect(find.byKey(const Key('processing_error_card')), findsOneWidget);
         expect(
-          find.text('Không thể hoàn tất tạo ảnh thử đồ'),
+          find.text('Ghép trang phục gián đoạn'),
           findsOneWidget,
         );
         expect(
@@ -643,13 +621,13 @@ void main() {
           findsOneWidget,
         );
 
-        // Tap "Thử lại với ảnh đã chọn" -> pops back to PreviewScreen with both images preserved
+        // Tap "Thử lại với 2 ảnh này" -> pops back to PreviewScreen with both images preserved
         await tester.tap(
           find.byKey(const Key('processing_back_to_preview_button')),
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('Xem trước ảnh đã chọn'), findsOneWidget);
+        expect(find.text('Kiểm Tra'), findsOneWidget);
         expect(find.textContaining('my_photo.png'), findsOneWidget);
         expect(find.textContaining('my_shirt.png'), findsOneWidget);
       },

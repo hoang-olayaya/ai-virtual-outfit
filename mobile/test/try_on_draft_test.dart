@@ -293,7 +293,7 @@ void main() {
 
         expect(find.byKey(const Key('garment_image_preview')), findsOneWidget);
         expect(find.textContaining('shirt_garment.png'), findsOneWidget);
-        expect(find.text('Sẵn sàng thử đồ'), findsOneWidget);
+        expect(find.textContaining('Sẵn sàng thử đồ'), findsOneWidget);
         expect(
           tester.widget<FilledButton>(previewButtonFinder).onPressed,
           isNotNull,
@@ -305,7 +305,7 @@ void main() {
         await tester.pumpAndSettle();
 
         // Both images are displayed side-by-side on PreviewScreen
-        expect(find.text('Xem trước ảnh đã chọn'), findsOneWidget);
+        expect(find.text('Kiểm Tra'), findsOneWidget);
         expect(find.byKey(const Key('preview_person_image')), findsOneWidget);
         expect(find.byKey(const Key('preview_garment_image')), findsOneWidget);
         expect(find.textContaining('model_person.png'), findsOneWidget);

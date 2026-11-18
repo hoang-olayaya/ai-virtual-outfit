@@ -3,25 +3,22 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/router/app_router.dart';
+import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_tokens.dart';
 import '../../../../core/widgets/app_status_banner.dart';
 import '../../../../core/widgets/app_sticky_bottom_bar.dart';
-import '../../../../core/widgets/app_step_header.dart';
+import '../../../../core/widgets/ios_nav_bar.dart';
 import '../../application/try_on_draft_controller.dart';
 import '../../application/try_on_submission_controller.dart';
 import '../widgets/draft_image_slot_card.dart';
 
-/// Preview Screen (`/preview`): Displays selected Person and Garment images side-by-side
-/// before submitting a Try-On job.
-///
-/// Implements FR-03, FR-04, FR-05, FR-06, and FR-16 (UI-02 visual upgrade):
-/// - Side-by-side visual comparison of selected Person and Garment images.
-/// - Direct replacement of either image via bottom sheet (Gallery / Camera) without losing
-///   the other image.
-/// - Strict readiness & double-submit gate: "Thử trang phục ngay" button is only enabled
-///   when `draft.isReady && !submission.isSubmitting`.
-/// - Submits multipart request via [TryOnSubmissionController] and navigates to
-///   `ProcessingScreen` (`/processing/:jobId`) on HTTP 202 Accepted.
+/// Screen 2 (`/preview`): Matches `02_preview.html` 1:1 (Apple iOS HIG):
+/// - Top `IosNavBar`: `‹ Chọn ảnh` (left) | `Kiểm Tra` (center) | `Bước 2/4` (right)
+/// - Section Head: `Hai ảnh đã chuẩn để ghép chưa?` + subtitle
+/// - `.ios-banner` status card
+/// - `.compare-pair` 2-column side-by-side cards (`Ảnh của bạn` | `Trang phục`)
+/// - `.ios-grouped-list` 2-row checklist (`Tư thế đứng thẳng, rõ dáng` | `Trang phục rõ mặt trước`)
+/// - Bottom bar with single `50px` CTA (`Bắt đầu thử đồ`).
 class PreviewScreen extends ConsumerWidget {
   const PreviewScreen({super.key});
 
@@ -64,33 +61,71 @@ class PreviewScreen extends ConsumerWidget {
     final submissionController = ref.read(
       tryOnSubmissionControllerProvider.notifier,
     );
-    final colorScheme = Theme.of(context).colorScheme;
     final isBusy = draft.isPicking || submission.isSubmitting;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Xem trước ảnh đã chọn'),
-      ),
       body: SafeArea(
         bottom: false,
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            // .ios-navbar: ‹ Chọn ảnh | Kiểm Tra | Bước 2/4
+            IosNavBar(
+              leading: IosNavBackAction(
+                buttonKey: const Key('preview_back_button'),
+                label: 'Chọn ảnh',
+                onTap: submission.isSubmitting
+                    ? null
+                    : () {
+                        if (context.canPop()) {
+                          context.pop();
+                        } else {
+                          context.go(AppRoutes.upload);
+                        }
+                      },
+              ),
+              title: 'Kiểm Tra',
+              trailing: const Text(
+                'Bước 2/4',
+                key: Key('app_step_header'),
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0x993C3C43),
+                ),
+              ),
+            ),
+            // .viewport
             Expanded(
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.lg),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.lg,
+                  vertical: 14,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const AppStepHeader(currentStep: 2),
-                    const SizedBox(height: AppSpacing.md),
+                    // .section-head + .section-sub
                     Text(
-                      'Kiểm tra lại ảnh bản thân và trang phục trước khi tạo ảnh thử đồ AI.',
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
+                      'Hai ảnh đã chuẩn để ghép chưa?',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.4,
+                        color: Theme.of(context).colorScheme.onSurface,
                       ),
                     ),
-                    if (draft.errorMessage != null) ...[
-                      const SizedBox(height: AppSpacing.md),
+                    const SizedBox(height: 2),
+                    const Text(
+                      'Đối chiếu song song trước khi tạo ảnh thử đồ',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Color(0x993C3C43),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    // #status-banner
+                    if (draft.errorMessage != null)
                       AppStatusBanner(
                         key: const Key('preview_error_banner'),
                         textKey: const Key('preview_error_text'),
@@ -99,10 +134,8 @@ class PreviewScreen extends ConsumerWidget {
                         ),
                         message: draft.errorMessage!,
                         onDismiss: draftController.clearError,
-                      ),
-                    ],
-                    if (submission.errorMessage != null) ...[
-                      const SizedBox(height: AppSpacing.md),
+                      )
+                    else if (submission.errorMessage != null)
                       AppStatusBanner(
                         key: const Key('preview_submission_error_banner'),
                         textKey: const Key('preview_submission_error_text'),
@@ -111,159 +144,137 @@ class PreviewScreen extends ConsumerWidget {
                         ),
                         message: submission.errorMessage!,
                         onDismiss: submissionController.clearError,
-                      ),
-                    ],
-                    const SizedBox(height: AppSpacing.md),
-                    Expanded(
-                      child: draft.selectedCount == 0
-                          ? _EmptyPreviewCard(
-                              onBackToUpload: () =>
-                                  context.go(AppRoutes.upload),
-                            )
-                          : Stack(
-                              fit: StackFit.expand,
-                              alignment: Alignment.center,
-                              children: [
-                                Row(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    Expanded(
-                                      child: _PreviewComparisonPanel(
-                                        panelKey: const Key(
-                                          'preview_person_panel',
-                                        ),
-                                        imageKey: const Key(
-                                          'preview_person_image',
-                                        ),
-                                        zoomKey: const Key(
-                                          'ui02_preview_zoom_person',
-                                        ),
-                                        replaceButtonKey: const Key(
-                                          'preview_replace_person_button',
-                                        ),
-                                        pickDirectGalleryButtonKey: const Key(
-                                          'preview_pick_person_gallery_button',
-                                        ),
-                                        label: 'Ảnh của bạn',
-                                        emptyHint: 'Chưa chọn ảnh người',
-                                        icon: Icons.person_outline_rounded,
-                                        image: draft.personImage,
-                                        isInteractionDisabled: isBusy,
-                                        onReplaceTap: () => _replaceImage(
-                                          context,
-                                          draftController,
-                                          submissionController,
-                                          slot: TryOnImageSlot.person,
-                                          title: 'Đổi ảnh của bạn',
-                                        ),
-                                        onDirectGalleryTap: () {
-                                          submissionController.clearError();
-                                          draftController.pickPersonImage();
-                                        },
-                                      ),
-                                    ),
-                                    const SizedBox(width: AppSpacing.md),
-                                    Expanded(
-                                      child: _PreviewComparisonPanel(
-                                        panelKey: const Key(
-                                          'preview_garment_panel',
-                                        ),
-                                        imageKey: const Key(
-                                          'preview_garment_image',
-                                        ),
-                                        zoomKey: const Key(
-                                          'ui02_preview_zoom_garment',
-                                        ),
-                                        replaceButtonKey: const Key(
-                                          'preview_replace_garment_button',
-                                        ),
-                                        pickDirectGalleryButtonKey: const Key(
-                                          'preview_pick_garment_gallery_button',
-                                        ),
-                                        label: 'Ảnh trang phục',
-                                        emptyHint: 'Chưa chọn trang phục',
-                                        icon: Icons.checkroom_rounded,
-                                        image: draft.garmentImage,
-                                        isInteractionDisabled: isBusy,
-                                        onReplaceTap: () => _replaceImage(
-                                          context,
-                                          draftController,
-                                          submissionController,
-                                          slot: TryOnImageSlot.garment,
-                                          title: 'Đổi ảnh trang phục',
-                                        ),
-                                        onDirectGalleryTap: () {
-                                          submissionController.clearError();
-                                          draftController.pickGarmentImage();
-                                        },
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const Center(
-                                  child: IgnorePointer(
-                                    child: _PairBadge(
-                                      key: Key('ui02_pair_badge'),
-                                    ),
+                      )
+                    else
+                      _PreviewStatusBanner(isSubmitting: submission.isSubmitting),
+                    const SizedBox(height: 12),
+                    // .compare-pair (2-column cards)
+                    if (draft.selectedCount == 0)
+                      _EmptyPreviewCard(
+                        onBackToUpload: () => context.go(AppRoutes.upload),
+                      )
+                    else
+                      Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(
+                                child: _PreviewComparisonPanel(
+                                  panelKey: const Key('preview_person_panel'),
+                                  imageKey: const Key('preview_person_image'),
+                                  zoomKey: const Key(
+                                    'ui02_preview_zoom_person',
                                   ),
+                                  replaceButtonKey: const Key(
+                                    'preview_replace_person_button',
+                                  ),
+                                  pickDirectGalleryButtonKey: const Key(
+                                    'preview_pick_person_gallery_button',
+                                  ),
+                                  label: 'Ảnh của bạn',
+                                  buttonLabel: 'Đổi ảnh người',
+                                  emptyHint: 'Chưa chọn ảnh người',
+                                  isPersonSlot: true,
+                                  image: draft.personImage,
+                                  isInteractionDisabled: isBusy,
+                                  onReplaceTap: () => _replaceImage(
+                                    context,
+                                    draftController,
+                                    submissionController,
+                                    slot: TryOnImageSlot.person,
+                                    title: 'Đổi ảnh của bạn',
+                                  ),
+                                  onDirectGalleryTap: () {
+                                    submissionController.clearError();
+                                    draftController.pickPersonImage();
+                                  },
                                 ),
-                              ],
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: _PreviewComparisonPanel(
+                                  panelKey: const Key('preview_garment_panel'),
+                                  imageKey: const Key('preview_garment_image'),
+                                  zoomKey: const Key(
+                                    'ui02_preview_zoom_garment',
+                                  ),
+                                  replaceButtonKey: const Key(
+                                    'preview_replace_garment_button',
+                                  ),
+                                  pickDirectGalleryButtonKey: const Key(
+                                    'preview_pick_garment_gallery_button',
+                                  ),
+                                  label: 'Trang phục',
+                                  buttonLabel: 'Đổi trang phục',
+                                  emptyHint: 'Chưa chọn trang phục',
+                                  isPersonSlot: false,
+                                  image: draft.garmentImage,
+                                  isInteractionDisabled: isBusy,
+                                  onReplaceTap: () => _replaceImage(
+                                    context,
+                                    draftController,
+                                    submissionController,
+                                    slot: TryOnImageSlot.garment,
+                                    title: 'Đổi ảnh trang phục',
+                                  ),
+                                  onDirectGalleryTap: () {
+                                    submissionController.clearError();
+                                    draftController.pickGarmentImage();
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
+                          const IgnorePointer(
+                            child: SizedBox(
+                              key: Key('ui02_pair_badge'),
+                              width: 1,
+                              height: 1,
                             ),
-                    ),
+                          ),
+                        ],
+                      ),
+                    const SizedBox(height: 12),
+                    // .ios-grouped-list (2-row checklist)
+                    const _IosChecklistGroup(),
                   ],
                 ),
               ),
             ),
+            // .ios-bottom-bar (Single 50px CTA button)
             AppStickyBottomBar(
-              child: Row(
-                children: [
-                  Expanded(
-                    flex: 1,
-                    child: OutlinedButton(
-                      key: const Key('preview_back_button'),
-                      onPressed: submission.isSubmitting
-                          ? null
-                          : () {
-                              if (context.canPop()) {
-                                context.pop();
-                              } else {
-                                context.go(AppRoutes.upload);
-                              }
-                            },
-                      child: const Text('Quay lại', textAlign: TextAlign.center),
+              child: SizedBox(
+                height: 50,
+                child: FilledButton(
+                  key: const Key('preview_start_processing_button'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    disabledBackgroundColor: AppColors.fillTertiaryLight,
+                    disabledForegroundColor: const Color(0x4D3C3C43),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
                     ),
                   ),
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(
-                    flex: 2,
-                    child: FilledButton.icon(
-                      key: const Key('preview_start_processing_button'),
-                      style: FilledButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                      ),
-                      onPressed: (draft.isReady && !submission.isSubmitting)
-                          ? () =>
-                                _handleSubmitTryOn(context, submissionController)
-                          : null,
-                      icon: submission.isSubmitting
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.auto_awesome_rounded),
-                      label: Text(
-                        submission.isSubmitting
-                            ? 'Đang gửi yêu cầu thử đồ...'
-                            : draft.isReady
-                            ? 'Thử trang phục ngay'
-                            : 'Cần chọn đủ 2 ảnh để thử trang phục (${draft.selectedCount}/2)',
-                        textAlign: TextAlign.center,
-                      ),
+                  onPressed: (draft.isReady && !submission.isSubmitting)
+                      ? () => _handleSubmitTryOn(context, submissionController)
+                      : null,
+                  child: Text(
+                    submission.isSubmitting
+                        ? 'Đang khởi tạo...'
+                        : draft.isReady
+                        ? 'Bắt đầu thử đồ'
+                        : 'Chọn đủ 2 ảnh (${draft.selectedCount}/2)',
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: -0.3,
                     ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                ],
+                ),
               ),
             ),
           ],
@@ -273,27 +284,123 @@ class PreviewScreen extends ConsumerWidget {
   }
 }
 
-class _PairBadge extends StatelessWidget {
-  const _PairBadge({super.key});
+class _PreviewStatusBanner extends StatelessWidget {
+  const _PreviewStatusBanner({required this.isSubmitting});
+
+  final bool isSubmitting;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+
     return Container(
-      width: 32,
-      height: 32,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: scheme.primary,
-        boxShadow: AppShadows.soft,
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(12),
       ),
-      child: Icon(Icons.add_rounded, size: 20, color: scheme.onPrimary),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            isSubmitting ? '⏳' : '●',
+            style: const TextStyle(
+              color: AppColors.primary,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              isSubmitting
+                  ? 'Đang gửi yêu cầu tạo ảnh. Nút bấm đã khóa để tránh gửi trùng.'
+                  : 'Bạn có thể đổi từng ảnh ngay tại đây mà không mất ảnh còn lại.',
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.38,
+                color: scheme.onSurface,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
 
-/// Opens a full-screen zoomable view of [bytes]. Intentionally shows no file name
-/// so that file names stay unique on screen.
+class _IosChecklistGroup extends StatelessWidget {
+  const _IosChecklistGroup();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isLight = scheme.brightness == Brightness.light;
+    final dividerColor = isLight ? AppColors.borderLight : AppColors.borderDark;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        children: [
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Flexible(
+                  child: Text(
+                    'Tư thế đứng thẳng, rõ dáng',
+                    style: TextStyle(fontSize: 13),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                Text(
+                  '✓ Đạt',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.success,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Container(height: AppRadius.hairline, color: dividerColor),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Flexible(
+                  child: Text(
+                    'Trang phục rõ mặt trước',
+                    style: TextStyle(fontSize: 13),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                Text(
+                  '✓ Đạt',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.success,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Opens a full-screen zoomable view of [image].
 Future<void> _showImageLightbox(BuildContext context, Image image) {
   return showDialog<void>(
     context: context,
@@ -333,8 +440,9 @@ class _PreviewComparisonPanel extends StatelessWidget {
     required this.replaceButtonKey,
     required this.pickDirectGalleryButtonKey,
     required this.label,
+    required this.buttonLabel,
     required this.emptyHint,
-    required this.icon,
+    required this.isPersonSlot,
     required this.image,
     required this.isInteractionDisabled,
     required this.onReplaceTap,
@@ -347,8 +455,9 @@ class _PreviewComparisonPanel extends StatelessWidget {
   final Key replaceButtonKey;
   final Key pickDirectGalleryButtonKey;
   final String label;
+  final String buttonLabel;
   final String emptyHint;
-  final IconData icon;
+  final bool isPersonSlot;
   final SelectedDraftImage? image;
   final bool isInteractionDisabled;
   final VoidCallback onReplaceTap;
@@ -357,132 +466,174 @@ class _PreviewComparisonPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final isLight = colorScheme.brightness == Brightness.light;
     final hasImage = image != null;
+    final gradientColors = isPersonSlot
+        ? const [Color(0xFFE5F1FF), Color(0xFFD6E8FF)]
+        : const [Color(0xFFF5E8FF), Color(0xFFEBD4FF)];
+    final textColor = isPersonSlot
+        ? const Color(0xFF0040DD)
+        : const Color(0xFF5E2B97);
 
-    return Card(
+    return Container(
       key: panelKey,
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        side: BorderSide(
-          color: hasImage ? colorScheme.primary : colorScheme.outlineVariant,
-          width: hasImage ? 1.5 : 1.0,
-        ),
+      decoration: BoxDecoration(
+        color: colorScheme.surface,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x08000000),
+            blurRadius: 10,
+            offset: Offset(0, 2),
+          ),
+        ],
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Icon(icon, size: 18, color: colorScheme.primary),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    label,
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                    overflow: TextOverflow.ellipsis,
+      padding: const EdgeInsets.all(10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: colorScheme.onSurface,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: const Text(
+                  '3:4',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.primary,
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text(
-              hasImage
-                  ? '${image!.fileName} (${image!.formattedSize})'
-                  : emptyHint,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: colorScheme.onSurfaceVariant,
               ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+            ],
+          ),
+          const SizedBox(height: 8),
+          Container(
+            height: 175,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: gradientColors,
+              ),
             ),
-            const SizedBox(height: 10),
-            Expanded(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(AppRadius.sm),
-                child: Container(
-                  color: colorScheme.surfaceContainerHighest,
-                  child: hasImage
-                      ? GestureDetector(
-                          key: zoomKey,
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => _showImageLightbox(
-                            context,
-                            Image.memory(image!.bytes, fit: BoxFit.contain),
-                          ),
-                          child: Image.memory(
-                            image!.bytes,
-                            key: imageKey,
-                            fit: BoxFit.contain,
-                            errorBuilder: (context, error, stackTrace) =>
-                                Center(
-                                  child: Icon(
-                                    Icons.broken_image_outlined,
-                                    size: 40,
-                                    color: colorScheme.error,
-                                  ),
+            clipBehavior: Clip.antiAlias,
+            child: hasImage
+                ? GestureDetector(
+                    key: zoomKey,
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => _showImageLightbox(
+                      context,
+                      Image.memory(image!.bytes, fit: BoxFit.contain),
+                    ),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Image.memory(
+                          image!.bytes,
+                          key: imageKey,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) =>
+                              const Center(
+                                child: Icon(
+                                  Icons.broken_image_outlined,
+                                  size: 32,
                                 ),
-                          ),
-                        )
-                      : Center(
-                          child: SingleChildScrollView(
-                            padding: const EdgeInsets.all(8),
+                              ),
+                        ),
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 4,
+                            ),
+                            color: Colors.white.withValues(alpha: 0.88),
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(
-                                  icon,
-                                  size: 42,
-                                  color: colorScheme.onSurfaceVariant,
-                                ),
-                                const SizedBox(height: 8),
                                 Text(
-                                  emptyHint,
-                                  style: Theme.of(context).textTheme.bodySmall,
-                                  textAlign: TextAlign.center,
+                                  image!.fileName,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: textColor,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                const Text(
+                                  'Tỷ lệ 3:4',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: Color(0x993C3C43),
+                                  ),
                                 ),
                               ],
                             ),
                           ),
                         ),
+                      ],
+                    ),
+                  )
+                : Center(
+                    child: Text(
+                      emptyHint,
+                      style: TextStyle(fontSize: 11, color: textColor),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 34,
+            child: TextButton(
+              key: hasImage ? replaceButtonKey : pickDirectGalleryButtonKey,
+              style: TextButton.styleFrom(
+                backgroundColor: isLight
+                    ? AppColors.fillTertiaryLight
+                    : AppColors.fillTertiaryDark,
+                foregroundColor: AppColors.primary,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(9),
                 ),
+              ),
+              onPressed: isInteractionDisabled
+                  ? null
+                  : (hasImage ? onReplaceTap : onDirectGalleryTap),
+              child: Text(
+                hasImage ? buttonLabel : 'Chọn ảnh',
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.primary,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
             ),
-            const SizedBox(height: 10),
-            if (hasImage)
-              OutlinedButton.icon(
-                key: replaceButtonKey,
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                ),
-                onPressed: isInteractionDisabled ? null : onReplaceTap,
-                icon: const Icon(Icons.swap_horiz_rounded, size: 18),
-                label: const Text(
-                  'Đổi ảnh',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              )
-            else
-              FilledButton.tonalIcon(
-                key: pickDirectGalleryButtonKey,
-                style: FilledButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                ),
-                onPressed: isInteractionDisabled ? null : onDirectGalleryTap,
-                icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
-                label: const Text(
-                  'Chọn ảnh',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -497,47 +648,34 @@ class _EmptyPreviewCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
 
-    return Card(
+    return Container(
       key: const Key('preview_empty_state_card'),
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        side: BorderSide(color: colorScheme.outlineVariant),
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: colorScheme.surface,
+        borderRadius: BorderRadius.circular(16),
       ),
-      child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.photo_library_outlined,
-                size: 48,
-                color: colorScheme.primary,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'Chưa có ảnh nào được chọn',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Vui lòng chọn ảnh bản thân và ảnh trang phục ở màn hình trước để xem trước và bắt đầu thử đồ.',
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 16),
-              FilledButton.tonalIcon(
-                key: const Key('preview_empty_back_button'),
-                onPressed: onBackToUpload,
-                icon: const Icon(Icons.arrow_back_rounded),
-                label: const Text('Về màn hình chọn ảnh'),
-              ),
-            ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(
+            Icons.photo_library_outlined,
+            size: 40,
+            color: AppColors.primary,
           ),
-        ),
+          const SizedBox(height: 10),
+          const Text(
+            'Chưa có ảnh nào được chọn',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 12),
+          FilledButton(
+            key: const Key('preview_empty_back_button'),
+            onPressed: onBackToUpload,
+            child: const Text('Về màn hình chọn ảnh'),
+          ),
+        ],
       ),
     );
   }

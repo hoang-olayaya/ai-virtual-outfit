@@ -5,22 +5,17 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_tokens.dart';
+import '../../../../core/widgets/app_sticky_bottom_bar.dart';
+import '../../../../core/widgets/ios_nav_bar.dart';
 import '../../application/job_status_controller.dart';
-import '../../application/try_on_draft_controller.dart';
 import '../../data/models/job_model.dart';
 
-/// Processing Screen (`/processing/:jobId`): Polls Backend job status
-/// (`queued` -> `processing` -> `succeeded` / `failed`).
-///
-/// Implements FR-07, FR-08, FR-10, FR-16, NFR-02, NFR-05, and Scenario T09
-/// (UI-03 AI Synthesis Studio Stage upgrade):
-/// - Runs a single-flight status polling loop via [JobStatusController].
-/// - Pauses polling when app enters background and resumes immediately on foreground.
-/// - Preserves `jobId` and shows a non-blocking warning banner when transient network
-///   failures occur (`network failure != job failed`).
-/// - Navigates automatically to `ResultScreen` (`/result/:jobId`) when `status == succeeded`.
-/// - Displays a structured error card with retry/recovery actions when `status == failed`
-///   or a terminal error occurs.
+/// Screen 3 (`/processing/:jobId`): Matches `03_processing.html` 1:1 (Apple iOS HIG):
+/// - Top `IosNavBar`: `Đang Ghép Trang Phục` (left) | `Bước 3/4` badge (right)
+/// - `.ios-banner` status card (`queued`, `processing`, `reconnect`, `failed`)
+/// - `.stage-card`: `56×56` rounded square glyph (`⏳`/`✨`/`📡`/`!`), title, subtitle, `4px` slim progress bar
+/// - `.ios-grouped` 3-row stepper (`1. Kiểm tra 2 ảnh đầu vào` | `2. Ghép trang phục lên dáng người` | `3. Tinh chỉnh ánh sáng & chi tiết`)
+/// - Bottom bar with `Hủy & Quay lại` (or `Thử lại với 2 ảnh này` on failure).
 class ProcessingScreen extends ConsumerStatefulWidget {
   const ProcessingScreen({
     required this.jobId,
@@ -102,531 +97,117 @@ class _ProcessingScreenState extends ConsumerState<ProcessingScreen>
     final controller = ref.read(
       jobStatusControllerProvider(widget.jobId).notifier,
     );
-    final draft = ref.watch(tryOnDraftControllerProvider);
 
     if (statusState.isSucceeded && !_hasNavigatedToResult) {
       _navigateToResultOnce();
     }
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Đang tạo ảnh thử đồ'),
-      ),
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(AppSpacing.lg),
-          child: statusState.isFailed
-              ? _ProcessingFailureView(
-                  jobId: widget.jobId,
-                  statusState: statusState,
-                  onRetryPoll: controller.refreshNow,
-                  onBackToPreview: _returnToPreviewOrUpload,
-                )
-              : _ProcessingActiveView(
-                  jobId: widget.jobId,
-                  statusState: statusState,
-                  personImage: draft.personImage,
-                  garmentImage: draft.garmentImage,
-                  onRetryPoll: controller.refreshNow,
-                  onOpenResult: () => context.pushReplacement(
-                    AppRoutes.resultPath(widget.jobId),
-                  ),
-                ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ProcessingActiveView extends StatelessWidget {
-  const _ProcessingActiveView({
-    required this.jobId,
-    required this.statusState,
-    required this.personImage,
-    required this.garmentImage,
-    required this.onRetryPoll,
-    required this.onOpenResult,
-  });
-
-  final String jobId;
-  final JobStatusState statusState;
-  final SelectedDraftImage? personImage;
-  final SelectedDraftImage? garmentImage;
-  final VoidCallback onRetryPoll;
-  final VoidCallback onOpenResult;
-
-  static double _stageProgress(JobStatus status) {
-    switch (status) {
-      case JobStatus.queued:
-        return 0.35;
-      case JobStatus.processing:
-        return 0.75;
-      case JobStatus.succeeded:
-        return 1.00;
-      case JobStatus.failed:
-        return 0.00;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final status = statusState.effectiveStatus;
-    final targetProgress = _stageProgress(status);
-    final hasDraftPreview = personImage != null || garmentImage != null;
-
-    final String statusBadgeLabel;
-    final String headline;
-    final String subtitle;
-
-    switch (status) {
-      case JobStatus.queued:
-        statusBadgeLabel = 'Đang xếp hàng chờ xử lý (Queued)';
-        headline = 'Yêu cầu thử đồ đã được tiếp nhận...';
-        subtitle =
-            'Hệ thống đang chuẩn bị tài nguyên AI để xử lý hai bức ảnh của bạn.';
-      case JobStatus.processing:
-        statusBadgeLabel = 'AI đang ghép trang phục (Processing)';
-        headline = 'Đang tạo ảnh thử trang phục...';
-        subtitle =
-            'Mô hình AI đang mô phỏng trang phục lên hình ảnh của bạn. Quá trình này có thể mất vài giây.';
-      case JobStatus.succeeded:
-        statusBadgeLabel = 'Hoàn tất tạo ảnh (Succeeded)';
-        headline = 'Tạo ảnh thử trang phục thành công!';
-        subtitle = 'Đang mở màn hình hiển thị kết quả...';
-      case JobStatus.failed:
-        statusBadgeLabel = 'Xử lý thất bại';
-        headline = 'Không thể hoàn tất tạo ảnh';
-        subtitle = '';
-    }
-
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _AiSynthesisProgressCard(
-          jobId: jobId,
-          status: status,
-          isSucceeded: statusState.isSucceeded,
-          targetProgress: targetProgress,
-          statusBadgeLabel: statusBadgeLabel,
-          headline: headline,
-          subtitle: subtitle,
-        ),
-        if (hasDraftPreview) ...[
-          const SizedBox(height: AppSpacing.md),
-          _DraftPairMiniPreview(
-            personImage: personImage,
-            garmentImage: garmentImage,
-          ),
-        ],
-        const SizedBox(height: AppSpacing.md),
-        _ProcessingStepsCard(status: status),
-        if (statusState.hasTransientNetworkIssue) ...[
-          const SizedBox(height: AppSpacing.md),
-          _TransientNetworkWarningBanner(
-            message: statusState.transientError!.userFriendlyMessage,
-            consecutiveErrors: statusState.consecutiveTransientErrors,
-            isFetching: statusState.isFetching,
-            onRetryNow: onRetryPoll,
-          ),
-        ],
-        if (statusState.isSucceeded) ...[
-          const SizedBox(height: AppSpacing.lg),
-          FilledButton.icon(
-            key: const Key('processing_to_result_button'),
-            onPressed: onOpenResult,
-            icon: const Icon(Icons.check_circle_outline_rounded),
-            label: const Text('Xem kết quả ngay'),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-class _AiSynthesisProgressCard extends StatelessWidget {
-  const _AiSynthesisProgressCard({
-    required this.jobId,
-    required this.status,
-    required this.isSucceeded,
-    required this.targetProgress,
-    required this.statusBadgeLabel,
-    required this.headline,
-    required this.subtitle,
-  });
-
-  final String jobId;
-  final JobStatus status;
-  final bool isSucceeded;
-  final double targetProgress;
-  final String statusBadgeLabel;
-  final String headline;
-  final String subtitle;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final activeAccent = isSucceeded ? AppColors.success : colorScheme.primary;
-    final IconData stageIcon;
-    switch (status) {
-      case JobStatus.queued:
-        stageIcon = Icons.hourglass_top_rounded;
-      case JobStatus.processing:
-        stageIcon = Icons.auto_awesome_rounded;
-      case JobStatus.succeeded:
-        stageIcon = Icons.check_circle_rounded;
-      case JobStatus.failed:
-        stageIcon = Icons.error_outline_rounded;
-    }
-
-    return Card(
-      key: const Key('ui03_progress_card'),
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        side: BorderSide(color: colorScheme.outlineVariant),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.xl),
-        child: TweenAnimationBuilder<double>(
-          tween: Tween<double>(begin: targetProgress, end: targetProgress),
-          duration: AppDurations.normal,
-          curve: Curves.easeOutCubic,
-          builder: (context, animatedProgress, _) {
-            final percent = (animatedProgress * 100).round();
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: 108,
-                    height: 108,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: activeAccent.withValues(alpha: 0.08),
-                    ),
-                    alignment: Alignment.center,
-                    child: SizedBox(
-                      width: 88,
-                      height: 88,
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          SizedBox(
-                            width: 88,
-                            height: 88,
-                            child: CircularProgressIndicator(
-                              value: animatedProgress,
-                              strokeWidth: 6,
-                              backgroundColor:
-                                  colorScheme.surfaceContainerHighest,
-                              valueColor: AlwaysStoppedAnimation<Color>(
-                                activeAccent,
-                              ),
-                            ),
-                          ),
-                          Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                stageIcon,
-                                size: 26,
-                                color: activeAccent,
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                '$percent%',
-                                key: const Key('ui03_progress_percentage_text'),
-                                style: Theme.of(context).textTheme.labelLarge
-                                    ?.copyWith(
-                                      fontWeight: FontWeight.w800,
-                                      color: activeAccent,
-                                    ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                Center(
-                  child: Container(
-                    key: const Key('processing_status_badge'),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isSucceeded
-                          ? AppColors.success.withValues(alpha: 0.14)
-                          : colorScheme.primaryContainer,
-                      borderRadius: BorderRadius.circular(AppRadius.pill),
-                      border: Border.all(
-                        color: isSucceeded
-                            ? AppColors.success
-                            : colorScheme.primary.withValues(alpha: 0.35),
-                      ),
-                    ),
-                    child: Text(
-                      statusBadgeLabel,
-                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                        color: isSucceeded
-                            ? AppColors.success
-                            : colorScheme.onPrimaryContainer,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Text(
-                  headline,
-                  key: const Key('processing_headline_text'),
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                Text(
-                  subtitle,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: AppSpacing.md),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(AppRadius.pill),
-                  child: LinearProgressIndicator(
-                    value: animatedProgress,
-                    minHeight: 6,
-                    backgroundColor: colorScheme.surfaceContainerHighest,
-                    valueColor: AlwaysStoppedAnimation<Color>(activeAccent),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Center(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: colorScheme.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(AppRadius.sm),
-                    ),
-                    child: Text(
-                      'Job ID: $jobId',
-                      key: const Key('processing_job_id_text'),
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        fontFamily: 'monospace',
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                ),
-              ],
-            );
-          },
-        ),
-      ),
-    );
-  }
-}
-
-class _DraftPairMiniPreview extends StatelessWidget {
-  const _DraftPairMiniPreview({
-    required this.personImage,
-    required this.garmentImage,
-  });
-
-  final SelectedDraftImage? personImage;
-  final SelectedDraftImage? garmentImage;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return Card(
-      key: const Key('ui03_draft_pair_preview'),
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        side: BorderSide(color: colorScheme.outlineVariant),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.lg,
-          vertical: AppSpacing.md,
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Expanded(
-              child: _MiniInputThumbnail(
-                thumbKey: const Key('ui03_person_mini_thumb'),
-                label: 'Ảnh của bạn',
-                icon: Icons.person_outline_rounded,
-                image: personImage,
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 34,
-                    height: 34,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: AppGradients.primary,
-                      boxShadow: AppShadows.soft,
-                    ),
-                    child: const Icon(
-                      Icons.auto_awesome_rounded,
-                      size: 16,
-                      color: Colors.white,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Icon(
-                    Icons.arrow_forward_rounded,
-                    size: 16,
-                    color: colorScheme.primary,
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: _MiniInputThumbnail(
-                thumbKey: const Key('ui03_garment_mini_thumb'),
-                label: 'Trang phục',
-                icon: Icons.checkroom_rounded,
-                image: garmentImage,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _MiniInputThumbnail extends StatelessWidget {
-  const _MiniInputThumbnail({
-    required this.thumbKey,
-    required this.label,
-    required this.icon,
-    required this.image,
-  });
-
-  final Key thumbKey;
-  final String label;
-  final IconData icon;
-  final SelectedDraftImage? image;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return Row(
-      key: thumbKey,
-      children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(AppRadius.sm),
-          child: Container(
-            width: 48,
-            height: 60,
-            color: colorScheme.surfaceContainerHighest,
-            child: image != null
-                ? Image.memory(
-                    image!.bytes,
-                    fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) => Icon(
-                      icon,
-                      size: 22,
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  )
-                : Icon(
-                    icon,
-                    size: 22,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-          ),
-        ),
-        const SizedBox(width: AppSpacing.sm),
-        Expanded(
-          child: Text(
-            label,
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _ProcessingStepsCard extends StatelessWidget {
-  const _ProcessingStepsCard({required this.status});
-
-  final JobStatus status;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final isProcessingOrDone =
-        status == JobStatus.processing || status == JobStatus.succeeded;
-    final isDone = status == JobStatus.succeeded;
-
-    return Card(
-      key: const Key('processing_steps_card'),
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        side: BorderSide(color: colorScheme.outlineVariant),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.lg),
+        bottom: false,
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _TimelineStepTile(
-              icon: Icons.check_circle_rounded,
-              label: '1. Xác thực & tải 2 ảnh lên máy chủ',
-              isActive: status == JobStatus.queued,
-              isCompleted: isProcessingOrDone,
-              showBottomConnector: true,
-              isBottomConnectorCompleted: isProcessingOrDone,
+            // .ios-navbar: Đang Ghép Trang Phục — Bước 3/4
+            IosNavBar(
+              title: 'Đang Ghép Trang Phục',
+              trailing: Container(
+                key: const Key('processing_status_badge'),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: const Text(
+                  'Bước 3/4',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.primary,
+                  ),
+                ),
+              ),
             ),
-            _TimelineStepTile(
-              icon: isDone
-                  ? Icons.check_circle_rounded
-                  : Icons.auto_awesome_rounded,
-              label: '2. AI tổng hợp hình ảnh thử trang phục',
-              isActive: status == JobStatus.processing,
-              isCompleted: isDone,
-              showBottomConnector: true,
-              isBottomConnectorCompleted: isDone,
+            // .viewport
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.lg,
+                  vertical: 14,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // 1. #status-banner
+                    _ProcessingBanner(
+                      statusState: statusState,
+                      onRetryNow: controller.refreshNow,
+                    ),
+                    const SizedBox(height: 12),
+                    // 2. .stage-card
+                    _IosStageCard(
+                      jobId: widget.jobId,
+                      statusState: statusState,
+                    ),
+                    const SizedBox(height: 12),
+                    // 3. .ios-grouped (3-row stepper)
+                    _IosGroupedStepper(status: statusState.effectiveStatus),
+                    if (statusState.isFailed) ...[
+                      const SizedBox(height: 12),
+                      _FailureMetadataCard(
+                        jobId: widget.jobId,
+                        statusState: statusState,
+                        onRetryPoll: controller.refreshNow,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
             ),
-            _TimelineStepTile(
-              icon: isDone
-                  ? Icons.check_circle_rounded
-                  : Icons.photo_library_outlined,
-              label: '3. Lưu ảnh kết quả & sẵn sàng hiển thị',
-              isActive: false,
-              isCompleted: isDone,
-              showBottomConnector: false,
-              isBottomConnectorCompleted: false,
+            // .ios-bottom-bar
+            AppStickyBottomBar(
+              child: statusState.isFailed
+                  ? SizedBox(
+                      height: 48,
+                      child: FilledButton(
+                        key: const Key('processing_back_to_preview_button'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        onPressed: _returnToPreviewOrUpload,
+                        child: const Text(
+                          'Thử lại với 2 ảnh này',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    )
+                  : SizedBox(
+                      height: 44,
+                      child: TextButton(
+                        key: const Key('processing_cancel_button'),
+                        style: TextButton.styleFrom(
+                          backgroundColor: AppColors.fillTertiaryLight,
+                          foregroundColor: Colors.black,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        onPressed: _returnToPreviewOrUpload,
+                        child: const Text(
+                          'Hủy & Quay lại',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
             ),
           ],
         ),
@@ -635,182 +216,129 @@ class _ProcessingStepsCard extends StatelessWidget {
   }
 }
 
-class _TimelineStepTile extends StatelessWidget {
-  const _TimelineStepTile({
-    required this.icon,
-    required this.label,
-    required this.isActive,
-    required this.isCompleted,
-    required this.showBottomConnector,
-    required this.isBottomConnectorCompleted,
-  });
-
-  final IconData icon;
-  final String label;
-  final bool isActive;
-  final bool isCompleted;
-  final bool showBottomConnector;
-  final bool isBottomConnectorCompleted;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final Color foregroundColor;
-    final Color badgeBgColor;
-
-    if (isCompleted) {
-      foregroundColor = AppColors.success;
-      badgeBgColor = AppColors.success.withValues(alpha: 0.14);
-    } else if (isActive) {
-      foregroundColor = colorScheme.primary;
-      badgeBgColor = colorScheme.primary.withValues(alpha: 0.14);
-    } else {
-      foregroundColor = colorScheme.onSurfaceVariant;
-      badgeBgColor = colorScheme.surfaceContainerHighest;
-    }
-
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Column(
-            children: [
-              Container(
-                width: 28,
-                height: 28,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: badgeBgColor,
-                  border: Border.all(
-                    color: (isCompleted || isActive)
-                        ? foregroundColor
-                        : colorScheme.outlineVariant,
-                  ),
-                ),
-                alignment: Alignment.center,
-                child: Icon(icon, size: 16, color: foregroundColor),
-              ),
-              if (showBottomConnector)
-                Expanded(
-                  child: Container(
-                    width: 2,
-                    constraints: const BoxConstraints(minHeight: 16),
-                    margin: const EdgeInsets.symmetric(vertical: 4),
-                    color: isBottomConnectorCompleted
-                        ? AppColors.success
-                        : colorScheme.outlineVariant,
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Padding(
-              padding: EdgeInsets.only(
-                bottom: showBottomConnector ? AppSpacing.sm : 0,
-              ),
-              child: AnimatedContainer(
-                duration: AppDurations.normal,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.md,
-                  vertical: AppSpacing.sm,
-                ),
-                decoration: BoxDecoration(
-                  color: isActive
-                      ? colorScheme.primary.withValues(alpha: 0.08)
-                      : Colors.transparent,
-                  borderRadius: BorderRadius.circular(AppRadius.sm),
-                  border: Border.all(
-                    color: isActive
-                        ? colorScheme.primary.withValues(alpha: 0.4)
-                        : Colors.transparent,
-                  ),
-                ),
-                child: Text(
-                  label,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: foregroundColor,
-                    fontWeight: (isActive || isCompleted)
-                        ? FontWeight.w600
-                        : FontWeight.normal,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _TransientNetworkWarningBanner extends StatelessWidget {
-  const _TransientNetworkWarningBanner({
-    required this.message,
-    required this.consecutiveErrors,
-    required this.isFetching,
+class _ProcessingBanner extends StatelessWidget {
+  const _ProcessingBanner({
+    required this.statusState,
     required this.onRetryNow,
   });
 
-  final String message;
-  final int consecutiveErrors;
-  final bool isFetching;
+  final JobStatusState statusState;
   final VoidCallback onRetryNow;
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return Container(
-      key: const Key('processing_network_warning_banner'),
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: AppColors.warning.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        border: Border.all(color: AppColors.warning),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: AppColors.warning.withValues(alpha: 0.2),
-                ),
-                alignment: Alignment.center,
-                child: const Icon(
-                  Icons.wifi_off_rounded,
-                  size: 18,
-                  color: AppColors.warning,
+    if (statusState.isFailed) {
+      final errorMsg =
+          statusState.effectiveErrorMessage ??
+          'Không thể hoàn tất ghép ảnh. Hai ảnh gốc vẫn được giữ nguyên để bạn thử lại ngay.';
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFFF2F2),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('⚠️', style: TextStyle(fontSize: 13)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                errorMsg,
+                key: const Key('processing_error_message_text'),
+                style: const TextStyle(
+                  fontSize: 13,
+                  height: 1.38,
+                  color: Color(0xFFD70015),
                 ),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  'Kết nối mạng đang chập chờn ($consecutiveErrors lần): $message\n'
-                  'Hệ thống vẫn giữ nguyên Job ID và tự động thử kết nối lại.',
-                  key: const Key('processing_network_warning_text'),
-                  style: TextStyle(
-                    color: colorScheme.onSurface,
-                    fontWeight: FontWeight.w500,
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (statusState.hasTransientNetworkIssue) {
+      final msg = statusState.transientError!.userFriendlyMessage;
+      return Container(
+        key: const Key('processing_network_warning_banner'),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFFF9EB),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('📡', style: TextStyle(fontSize: 13)),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Mạng chập chờn — Đang tự kết nối lại ($msg). Lượt thử đồ vẫn đang chạy ngầm, không bị hủy.',
+                    key: const Key('processing_network_warning_text'),
+                    style: const TextStyle(
+                      fontSize: 13,
+                      height: 1.38,
+                      color: Color(0xFFB25000),
+                    ),
                   ),
                 ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                key: const Key('processing_retry_poll_button'),
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  foregroundColor: const Color(0xFFB25000),
+                ),
+                onPressed: statusState.isFetching ? null : onRetryNow,
+                icon: const Icon(Icons.refresh_rounded, size: 15),
+                label: const Text(
+                  'Thử kết nối lại ngay',
+                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                ),
               ),
-            ],
+            ),
+          ],
+        ),
+      );
+    }
+
+    final isQueued = statusState.effectiveStatus == JobStatus.queued;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            '●',
+            style: TextStyle(
+              color: AppColors.primary,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+            ),
           ),
-          const SizedBox(height: 10),
-          Align(
-            alignment: Alignment.centerRight,
-            child: OutlinedButton.icon(
-              key: const Key('processing_retry_poll_button'),
-              onPressed: isFetching ? null : onRetryNow,
-              icon: const Icon(Icons.refresh_rounded, size: 18),
-              label: const Text('Thử kết nối lại ngay'),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              isQueued
+                  ? 'Đã nhận yêu cầu, đang chuẩn bị xử lý...'
+                  : 'Hệ thống đang căn chỉnh trang phục theo dáng người của bạn (khoảng 10–20 giây).',
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.38,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
             ),
           ),
         ],
@@ -819,127 +347,288 @@ class _TransientNetworkWarningBanner extends StatelessWidget {
   }
 }
 
-class _ProcessingFailureView extends StatelessWidget {
-  const _ProcessingFailureView({
+/// Matches `.stage-card` in `03_processing.html` 1:1.
+class _IosStageCard extends StatelessWidget {
+  const _IosStageCard({
+    required this.jobId,
+    required this.statusState,
+  });
+
+  final String jobId;
+  final JobStatusState statusState;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final status = statusState.effectiveStatus;
+    final hasNetworkIssue = statusState.hasTransientNetworkIssue;
+
+    final String glyph;
+    final String title;
+    final String subtitle;
+    final double progress;
+    final Color barColor;
+
+    if (statusState.isFailed) {
+      glyph = '!';
+      title = 'Ghép trang phục gián đoạn';
+      subtitle = 'Bạn không cần chọn lại 2 ảnh từ đầu';
+      progress = 1.0;
+      barColor = AppColors.danger;
+    } else if (hasNetworkIssue) {
+      glyph = '📡';
+      title = 'Đang đồng bộ lại kết nối...';
+      subtitle = 'Tự động kiểm tra lại sau 2 giây';
+      progress = 0.68;
+      barColor = AppColors.warning;
+    } else if (status == JobStatus.queued) {
+      glyph = '⏳';
+      title = 'Đang trong hàng đợi';
+      subtitle = 'Sẽ bắt đầu ghép trong giây lát';
+      progress = 0.25;
+      barColor = AppColors.primary;
+    } else {
+      glyph = '✨';
+      title = 'Đang tổng hợp hình ảnh...';
+      subtitle = 'Tự động mở kết quả ngay khi hoàn tất';
+      progress = 0.68;
+      barColor = AppColors.primary;
+    }
+
+    return Container(
+      key: const Key('ui03_progress_card'),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0A000000),
+            blurRadius: 12,
+            offset: Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(
+              color: AppColors.canvasLight,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              glyph,
+              style: TextStyle(
+                fontSize: 26,
+                fontWeight: FontWeight.w700,
+                color: statusState.isFailed ? AppColors.danger : null,
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            title,
+            key: const Key('processing_headline_text'),
+            style: TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w600,
+              letterSpacing: -0.3,
+              color: scheme.onSurface,
+            ),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            subtitle,
+            style: const TextStyle(
+              fontSize: 13,
+              color: Color(0x993C3C43),
+            ),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 14),
+          FractionallySizedBox(
+            widthFactor: 0.8,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(AppRadius.pill),
+              child: LinearProgressIndicator(
+                value: progress,
+                minHeight: 4,
+                backgroundColor: AppColors.fillTertiaryLight,
+                valueColor: AlwaysStoppedAnimation<Color>(barColor),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Matches `.ios-grouped` 3-row stepper in `03_processing.html` 1:1.
+class _IosGroupedStepper extends StatelessWidget {
+  const _IosGroupedStepper({required this.status});
+
+  final JobStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isDone = status == JobStatus.succeeded;
+    final isProcessing = status == JobStatus.processing || isDone;
+
+    return Container(
+      key: const Key('processing_steps_card'),
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Column(
+        children: [
+          _StepperRow(
+            title: '1. Kiểm tra 2 ảnh đầu vào',
+            badge: 'Hoàn tất',
+            badgeColor: AppColors.success,
+            isBold: false,
+            isMuted: false,
+            showDivider: true,
+          ),
+          _StepperRow(
+            title: '2. Ghép trang phục lên dáng người',
+            badge: isDone
+                ? 'Hoàn tất'
+                : isProcessing
+                ? 'Đang xử lý'
+                : 'Chuẩn bị',
+            badgeColor: isDone ? AppColors.success : AppColors.primary,
+            isBold: !isDone,
+            isMuted: false,
+            showDivider: true,
+          ),
+          _StepperRow(
+            title: '3. Tinh chỉnh ánh sáng & chi tiết',
+            badge: isDone ? 'Hoàn tất' : 'Chờ',
+            badgeColor: isDone ? AppColors.success : const Color(0x993C3C43),
+            isBold: false,
+            isMuted: !isDone,
+            showDivider: false,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StepperRow extends StatelessWidget {
+  const _StepperRow({
+    required this.title,
+    required this.badge,
+    required this.badgeColor,
+    required this.isBold,
+    required this.isMuted,
+    required this.showDivider,
+  });
+
+  final String title;
+  final String badge;
+  final Color badgeColor;
+  final bool isBold;
+  final bool isMuted;
+  final bool showDivider;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: isBold ? FontWeight.w600 : FontWeight.w400,
+                    color: isMuted ? const Color(0x993C3C43) : Colors.black,
+                  ),
+                ),
+              ),
+              Text(
+                badge,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: badgeColor,
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (showDivider)
+          Container(
+            height: AppRadius.hairline,
+            color: AppColors.borderLight,
+          ),
+      ],
+    );
+  }
+}
+
+class _FailureMetadataCard extends StatelessWidget {
+  const _FailureMetadataCard({
     required this.jobId,
     required this.statusState,
     required this.onRetryPoll,
-    required this.onBackToPreview,
   });
 
   final String jobId;
   final JobStatusState statusState;
   final VoidCallback onRetryPoll;
-  final VoidCallback onBackToPreview;
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final errorMessage =
-        statusState.effectiveErrorMessage ??
-        'Quá trình tạo ảnh thử đồ không thành công. Vui lòng thử lại.';
     final errorCode = statusState.effectiveErrorCode;
     final canRetryStatusCheck =
         statusState.fatalError != null && statusState.job?.isFailed != true;
 
-    return Card(
+    return Container(
       key: const Key('processing_error_card'),
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        side: BorderSide(color: colorScheme.error),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface,
+        borderRadius: BorderRadius.circular(14),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.xl),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: Container(
-                width: 68,
-                height: 68,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: colorScheme.error.withValues(alpha: 0.12),
-                ),
-                alignment: Alignment.center,
-                child: Icon(
-                  Icons.error_outline_rounded,
-                  size: 38,
-                  color: colorScheme.error,
-                ),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (errorCode != null && errorCode.isNotEmpty)
             Text(
-              'Không thể hoàn tất tạo ảnh thử đồ',
-              key: const Key('processing_error_title_text'),
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.bold,
-                color: colorScheme.error,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 10),
-            Text(
-              errorMessage,
-              key: const Key('processing_error_message_text'),
-              style: Theme.of(context).textTheme.bodyMedium,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            Container(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              decoration: BoxDecoration(
-                color: colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(AppRadius.sm),
-              ),
-              child: Column(
-                children: [
-                  if (errorCode != null && errorCode.isNotEmpty) ...[
-                    Text(
-                      'Mã lỗi: $errorCode',
-                      key: const Key('processing_error_code_text'),
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        fontFamily: 'monospace',
-                        fontWeight: FontWeight.w600,
-                        color: colorScheme.error,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 6),
-                  ],
-                  Text(
-                    'Job ID: $jobId',
-                    key: const Key('processing_job_id_text'),
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      fontFamily: 'monospace',
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                ],
+              'Mã lỗi: $errorCode',
+              key: const Key('processing_error_code_text'),
+              style: const TextStyle(
+                fontFamily: 'monospace',
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: AppColors.danger,
               ),
             ),
-            const SizedBox(height: AppSpacing.xl),
-            if (canRetryStatusCheck) ...[
-              OutlinedButton.icon(
-                key: const Key('processing_retry_poll_button'),
-                onPressed: statusState.isFetching ? null : onRetryPoll,
-                icon: const Icon(Icons.refresh_rounded),
-                label: const Text('Kiểm tra lại trạng thái'),
-              ),
-              const SizedBox(height: 10),
-            ],
-            FilledButton.icon(
-              key: const Key('processing_back_to_preview_button'),
-              onPressed: onBackToPreview,
-              icon: const Icon(Icons.replay_rounded),
-              label: const Text('Thử lại với ảnh đã chọn'),
+          if (canRetryStatusCheck) ...[
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              key: const Key('processing_retry_poll_button'),
+              onPressed: statusState.isFetching ? null : onRetryPoll,
+              icon: const Icon(Icons.refresh_rounded, size: 16),
+              label: const Text('Kiểm tra lại trạng thái'),
             ),
           ],
-        ),
+        ],
       ),
     );
   }

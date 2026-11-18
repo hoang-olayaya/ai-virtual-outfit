@@ -406,7 +406,7 @@ void main() {
         // FR-11 & T11: Save result to History twice (verify idempotency)
         await tester.tap(find.byKey(const Key('result_save_button')));
         await tester.pumpAndSettle();
-        expect(find.text('Đã lưu Lịch sử'), findsOneWidget);
+        expect(find.text('✓ Đã lưu vào Tủ đồ'), findsOneWidget);
         expect(saveCallCount, 1);
 
         await tester.tap(find.byKey(const Key('result_save_button')));
@@ -433,7 +433,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('Chi tiết kết quả đã lưu'), findsOneWidget);
+        expect(find.text('Chi Tiết'), findsOneWidget);
         expect(
           find.byKey(const Key('comparison_before_after_view')),
           findsOneWidget,

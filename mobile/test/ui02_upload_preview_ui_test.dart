@@ -138,7 +138,7 @@ void main() {
 
       await tester.tap(find.byKey(const Key('nav_preview_button')));
       await tester.pumpAndSettle();
-      expect(find.text('Xem trước ảnh đã chọn'), findsOneWidget);
+      expect(find.text('Kiểm Tra'), findsOneWidget);
       expect(find.byKey(const Key('app_step_header')), findsOneWidget);
     });
 
@@ -148,7 +148,7 @@ void main() {
       await pumpApp(tester, size: const Size(360, 640), withImages: true);
       await tester.tap(find.byKey(const Key('nav_preview_button')));
       await tester.pumpAndSettle();
-      expect(find.text('Xem trước ảnh đã chọn'), findsOneWidget);
+      expect(find.text('Kiểm Tra'), findsOneWidget);
     });
 
     for (final brightness in Brightness.values) {
@@ -182,15 +182,31 @@ void main() {
       expect(garment.dx, greaterThan(person.dx));
     });
 
-    testWidgets('slot cards are stacked on narrow screens', (tester) async {
-      await pumpApp(tester, size: const Size(360, 640));
-      final person = tester.getTopLeft(find.byKey(const Key('person_image_slot')));
-      final garment = tester.getTopLeft(
-        find.byKey(const Key('garment_image_slot')),
-        warnIfMissed: false,
-      );
-      expect(garment.dy, greaterThan(person.dy));
-    });
+    testWidgets(
+      'slot cards are side by side on 360x640 mobile screens (D04) and stacked on ultra-narrow (<320px) screens',
+      (tester) async {
+        await pumpApp(tester, size: const Size(360, 640));
+        final personMobile = tester.getTopLeft(
+          find.byKey(const Key('person_image_slot')),
+        );
+        final garmentMobile = tester.getTopLeft(
+          find.byKey(const Key('garment_image_slot')),
+          warnIfMissed: false,
+        );
+        expect(garmentMobile.dy, personMobile.dy);
+        expect(garmentMobile.dx, greaterThan(personMobile.dx));
+
+        await pumpApp(tester, size: const Size(300, 640));
+        final personNarrow = tester.getTopLeft(
+          find.byKey(const Key('person_image_slot')),
+        );
+        final garmentNarrow = tester.getTopLeft(
+          find.byKey(const Key('garment_image_slot')),
+          warnIfMissed: false,
+        );
+        expect(garmentNarrow.dy, greaterThan(personNarrow.dy));
+      },
+    );
 
     testWidgets('connectivity card is compact and reveals endpoint on tap', (
       tester,

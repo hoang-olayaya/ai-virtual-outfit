@@ -657,7 +657,7 @@ void main() {
         await tester.pumpAndSettle();
 
         // 1. Page 1 renders 'ui-hist-101' and shows "2 mục" badge + "Tải thêm lịch sử" button
-        expect(find.text('Lịch sử đã lưu'), findsOneWidget);
+        expect(find.text('Tủ Đồ Đã Lưu'), findsOneWidget);
         expect(find.text('2 mục'), findsOneWidget);
         expect(
           find.byKey(const Key('history_item_card_ui-hist-101')),
@@ -686,8 +686,8 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('Chi tiết kết quả đã lưu'), findsOneWidget);
-        expect(find.text('Job ID: ui-hist-101'), findsOneWidget);
+        expect(find.text('Chi Tiết'), findsOneWidget);
+        expect(find.textContaining('ui-hist-101'), findsOneWidget);
         expect(
           find.byKey(const Key('comparison_before_after_view')),
           findsOneWidget,
@@ -749,7 +749,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('Lịch sử đã lưu'), findsOneWidget);
+        expect(find.text('Tủ Đồ Đã Lưu'), findsOneWidget);
         expect(find.text('1 mục'), findsOneWidget);
         expect(
           find.byKey(const Key('history_item_card_ui-hist-101')),

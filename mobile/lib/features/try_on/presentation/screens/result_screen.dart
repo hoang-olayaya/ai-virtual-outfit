@@ -6,23 +6,19 @@ import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_tokens.dart';
 import '../../../../core/widgets/app_status_banner.dart';
-import '../../../../core/widgets/app_step_header.dart';
 import '../../../../core/widgets/app_sticky_bottom_bar.dart';
+import '../../../../core/widgets/ios_modals.dart';
+import '../../../../core/widgets/ios_nav_bar.dart';
 import '../../application/try_on_draft_controller.dart';
 import '../../application/try_on_result_controller.dart';
 import '../widgets/try_on_comparison_view.dart';
 
-/// Result Screen (`/result/:jobId`): Displays the generated virtual try-on outfit image,
-/// interactive Before/After comparison, Save to History, Share via native share sheet,
-/// and Try Again actions.
-///
-/// Implements FR-08, FR-09, FR-10, FR-11, FR-15, FR-16, NFR-02, NFR-03, NFR-05,
-/// and Scenario T11 in Phase F04 (upgraded in Phase UI-04):
-/// - Loads result and input comparison images through [TryOnResultController] -> `TryOnRepository`
-///   (Widgets never make direct HTTP calls).
-/// - Supports switching between `Result Only`, `Before / After` (Side-by-Side & Split Slider),
-///   and `3-Panel` comparison modes.
-/// - Strictly decouples Save, Share, and Try Again (`Save != Share != Retry`).
+/// Screen 4 (`/result/:jobId`): Matches `04_result.html` 1:1 (Apple iOS HIG):
+/// - Top `IosNavBar`: `Bước 4/4` (left) | `Kết Quả` (center) | `Tủ đồ` (right)
+/// - `.ios-segmented`: `Kết quả` | `Song song` | `Kéo trượt`
+/// - `.canvas-stage`: `20px` rounded showcase card
+/// - `.ios-action-row`: 2 white buttons side-by-side (`Chia sẻ` | `Thử bộ khác` -> opens iOS Action Sheet)
+/// - `.ios-bottom-bar`: Single `50px` primary CTA (`Lưu vào Tủ đồ` -> `✓ Đã lưu vào Tủ đồ`).
 class ResultScreen extends ConsumerWidget {
   const ResultScreen({
     required this.jobId,
@@ -45,12 +41,22 @@ class ResultScreen extends ConsumerWidget {
     await controller.shareResult();
   }
 
-  void _handleTryAgainKeepDraft(
+  Future<void> _handleTryAgainActionSheet(
     BuildContext context,
     TryOnResultController controller,
-  ) {
-    controller.prepareTryAgain(clearDraft: false);
-    context.go(AppRoutes.upload);
+  ) async {
+    final choice = await showIosTryAgainActionSheet(context);
+    if (choice == null || !context.mounted) {
+      return;
+    }
+    switch (choice) {
+      case IosTryAgainAction.keepPersonImage:
+        controller.prepareTryAgain(clearDraft: false);
+        context.go(AppRoutes.upload);
+      case IosTryAgainAction.resetBothImages:
+        controller.prepareTryAgain(clearDraft: true);
+        context.go(AppRoutes.upload);
+    }
   }
 
   void _handleTryAgainFromPreview(
@@ -71,188 +77,261 @@ class ResultScreen extends ConsumerWidget {
         resultState.loadError == null &&
         resultState.hasResultImage;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Kết quả thử trang phục'),
-        actions: [
-          if (draft.isReady)
-            IconButton(
-              key: const Key('result_try_again_preview_button'),
-              tooltip: 'Đổi ảnh nhanh tại màn Xem trước',
-              onPressed: () => _handleTryAgainFromPreview(context, controller),
-              icon: const Icon(Icons.swap_horiz_rounded),
-            ),
-          IconButton(
-            key: const Key('result_nav_history_button'),
-            tooltip: 'Lịch sử',
-            onPressed: () => context.push(AppRoutes.history),
-            icon: const Icon(Icons.history_rounded),
+    final banners = <Widget>[];
+    if (resultState.effectiveSaveErrorMessage != null) {
+      banners.add(
+        AppStatusBanner(
+          key: const Key('result_save_error_banner'),
+          textKey: const Key('result_save_error_text'),
+          dismissButtonKey: const Key('dismiss_result_save_error_button'),
+          message: resultState.effectiveSaveErrorMessage!,
+          onDismiss: controller.clearSaveError,
+        ),
+      );
+    }
+    if (resultState.shareErrorMessage != null) {
+      if (banners.isNotEmpty) {
+        banners.add(const SizedBox(height: 6));
+      }
+      banners.add(
+        AppStatusBanner(
+          key: const Key('result_share_error_banner'),
+          textKey: const Key('result_share_error_text'),
+          dismissButtonKey: const Key('dismiss_result_share_error_button'),
+          message: resultState.shareErrorMessage!,
+          onDismiss: controller.clearShareError,
+        ),
+      );
+    }
+    if (banners.isEmpty && resultState.isSaved) {
+      banners.add(
+        Container(
+          key: const Key('result_saved_badge'),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surface,
+            borderRadius: BorderRadius.circular(11),
           ),
-        ],
-      ),
+          child: const Row(
+            children: [
+              Text(
+                '✓',
+                style: TextStyle(
+                  color: AppColors.success,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'Đã lưu vào Tủ đồ. Nút Lưu đã khóa để chống tạo bản trùng.',
+                  style: TextStyle(fontSize: 12),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    final Widget? bannerSlot = banners.isEmpty
+        ? null
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: banners,
+          );
+
+    return Scaffold(
       body: SafeArea(
         bottom: false,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            // .ios-navbar: Bước 4/4 | Kết Quả | Tủ đồ
+            IosNavBar(
+              leading: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Flexible(
+                    child: Text(
+                      'Bước 4/4',
+                      key: Key('app_step_header'),
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                        color: Color(0x993C3C43),
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (draft.isReady) ...[
+                    const SizedBox(width: 4),
+                    SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: IconButton(
+                        key: const Key('result_try_again_preview_button'),
+                        padding: EdgeInsets.zero,
+                        tooltip: 'Đổi ảnh nhanh tại màn Xem trước',
+                        onPressed: () =>
+                            _handleTryAgainFromPreview(context, controller),
+                        icon: const Icon(
+                          Icons.swap_horiz_rounded,
+                          size: 16,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              title: 'Kết Quả',
+              trailing: InkWell(
+                key: const Key('result_nav_history_button'),
+                borderRadius: BorderRadius.circular(6),
+                onTap: () => context.push(AppRoutes.history),
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                  child: Text(
+                    'Tủ đồ',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            // .viewport
             Expanded(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
-                  AppSpacing.md,
-                  AppSpacing.lg,
-                  AppSpacing.sm,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.lg,
+                  vertical: 10,
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const AppStepHeader(currentStep: 3),
-                    const SizedBox(height: AppSpacing.sm),
-                    _ResultMetadataHeader(
-                      jobId: jobId,
-                      isSaved: resultState.isSaved,
-                    ),
-                    if (resultState.effectiveSaveErrorMessage != null) ...[
-                      const SizedBox(height: AppSpacing.sm),
-                      AppStatusBanner(
-                        key: const Key('result_save_error_banner'),
-                        textKey: const Key('result_save_error_text'),
-                        dismissButtonKey: const Key(
-                          'dismiss_result_save_error_button',
-                        ),
-                        message: resultState.effectiveSaveErrorMessage!,
-                        onDismiss: controller.clearSaveError,
-                      ),
-                    ],
-                    if (resultState.shareErrorMessage != null) ...[
-                      const SizedBox(height: AppSpacing.sm),
-                      AppStatusBanner(
-                        key: const Key('result_share_error_banner'),
-                        textKey: const Key('result_share_error_text'),
-                        dismissButtonKey: const Key(
-                          'dismiss_result_share_error_button',
-                        ),
-                        message: resultState.shareErrorMessage!,
-                        onDismiss: controller.clearShareError,
-                      ),
-                    ],
-                    const SizedBox(height: AppSpacing.sm),
                     Expanded(
                       child: _buildMainBody(
                         context,
                         resultState: resultState,
                         controller: controller,
+                        bannerSlot: bannerSlot,
                       ),
+                    ),
+                    const SizedBox(height: 10),
+                    // .ios-action-row: Chia sẻ | Thử bộ khác
+                    Row(
+                      children: [
+                        Expanded(
+                          child: SizedBox(
+                            height: 42,
+                            child: TextButton(
+                              key: const Key('result_share_button'),
+                              style: TextButton.styleFrom(
+                                backgroundColor: Theme.of(
+                                  context,
+                                ).colorScheme.surface,
+                                foregroundColor: AppColors.primary,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              onPressed:
+                                  (!canActOnResult || resultState.isSharing)
+                                  ? null
+                                  : () => _handleShare(context, controller),
+                              child: Text(
+                                resultState.isSharing
+                                    ? 'Đang chia sẻ...'
+                                    : 'Chia sẻ',
+                                style: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.primary,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: SizedBox(
+                            height: 42,
+                            child: TextButton(
+                              key: const Key('result_try_again_button'),
+                              style: TextButton.styleFrom(
+                                backgroundColor: Theme.of(
+                                  context,
+                                ).colorScheme.surface,
+                                foregroundColor: AppColors.primary,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              onPressed: () => _handleTryAgainActionSheet(
+                                context,
+                                controller,
+                              ),
+                              child: const Text(
+                                'Thử bộ khác',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.primary,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
               ),
             ),
+            // .ios-bottom-bar (Single 50px Save CTA)
             AppStickyBottomBar(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: resultState.isSaved
-                            ? FilledButton.tonalIcon(
-                                key: const Key('result_save_button'),
-                                style: FilledButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                  ),
-                                ),
-                                onPressed:
-                                    (!canActOnResult || resultState.isSaving)
-                                    ? null
-                                    : () => _handleSave(context, controller),
-                                icon: const Icon(
-                                  Icons.bookmark_added_rounded,
-                                  size: 18,
-                                ),
-                                label: const Text(
-                                  'Đã lưu Lịch sử',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              )
-                            : FilledButton.icon(
-                                key: const Key('result_save_button'),
-                                style: FilledButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                  ),
-                                ),
-                                onPressed:
-                                    (!canActOnResult || resultState.isSaving)
-                                    ? null
-                                    : () => _handleSave(context, controller),
-                                icon: resultState.isSaving
-                                    ? const SizedBox(
-                                        width: 16,
-                                        height: 16,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                        ),
-                                      )
-                                    : const Icon(
-                                        Icons.bookmark_add_outlined,
-                                        size: 18,
-                                      ),
-                                label: Text(
-                                  resultState.isSaving
-                                      ? 'Đang lưu...'
-                                      : 'Lưu kết quả',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          key: const Key('result_share_button'),
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                          ),
-                          onPressed: (!canActOnResult || resultState.isSharing)
-                              ? null
-                              : () => _handleShare(context, controller),
-                          icon: resultState.isSharing
-                              ? const SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : const Icon(Icons.share_outlined, size: 18),
-                          label: Text(
-                            resultState.isSharing
-                                ? 'Đang chia sẻ...'
-                                : 'Chia sẻ ảnh',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  FilledButton.tonalIcon(
-                    key: const Key('result_try_again_button'),
-                    onPressed: () =>
-                        _handleTryAgainKeepDraft(context, controller),
-                    icon: const Icon(Icons.replay_rounded),
-                    label: const Text(
-                      'Thử lại bộ trang phục khác',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+              child: SizedBox(
+                height: 50,
+                child: FilledButton(
+                  key: const Key('result_save_button'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: resultState.isSaved
+                        ? AppColors.success.withValues(alpha: 0.14)
+                        : AppColors.primary,
+                    foregroundColor: resultState.isSaved
+                        ? const Color(0xFF248A3D)
+                        : Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
                     ),
                   ),
-                ],
+                  onPressed: (!canActOnResult || resultState.isSaving)
+                      ? null
+                      : () => _handleSave(context, controller),
+                  child: Text(
+                    resultState.isSaved
+                        ? '✓ Đã lưu vào Tủ đồ'
+                        : resultState.isSaving
+                        ? 'Đang lưu...'
+                        : 'Lưu vào Tủ đồ',
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: -0.3,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
               ),
             ),
           ],
@@ -265,6 +344,7 @@ class ResultScreen extends ConsumerWidget {
     BuildContext context, {
     required TryOnResultState resultState,
     required TryOnResultController controller,
+    required Widget? bannerSlot,
   }) {
     if (resultState.isLoadingResult) {
       return const _ResultLoadingCard();
@@ -288,88 +368,7 @@ class ResultScreen extends ConsumerWidget {
       resultImageBytes: resultState.resultImageBytes,
       personImageBytes: resultState.personImageBytes,
       garmentImageBytes: resultState.garmentImageBytes,
-    );
-  }
-}
-
-class _ResultMetadataHeader extends StatelessWidget {
-  const _ResultMetadataHeader({
-    required this.jobId,
-    required this.isSaved,
-  });
-
-  final String jobId;
-  final bool isSaved;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: AppSpacing.xs + 2,
-      ),
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.6),
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        border: Border.all(
-          color: colorScheme.outlineVariant.withValues(alpha: 0.6),
-        ),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            Icons.verified_rounded,
-            size: 16,
-            color: colorScheme.primary,
-          ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(
-              'Job ID: $jobId',
-              key: const Key('result_job_id_text'),
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                fontFamily: 'monospace',
-                color: colorScheme.onSurfaceVariant,
-                fontWeight: FontWeight.w500,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          if (isSaved) ...[
-            const SizedBox(width: AppSpacing.sm),
-            Container(
-              key: const Key('result_saved_badge'),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: AppColors.success.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(AppRadius.pill),
-                border: Border.all(color: AppColors.success),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.check_circle_rounded,
-                    size: 14,
-                    color: AppColors.success,
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    'Đã lưu vào Lịch sử',
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.success,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ],
-      ),
+      bannerSlot: bannerSlot,
     );
   }
 }
@@ -379,14 +378,11 @@ class _ResultLoadingCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return Card(
+    return Container(
       key: const Key('result_loading_indicator'),
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        side: BorderSide(color: colorScheme.outlineVariant),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface,
+        borderRadius: BorderRadius.circular(20),
       ),
       child: const Center(
         child: Padding(
@@ -395,13 +391,13 @@ class _ResultLoadingCard extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               SizedBox(
-                width: 44,
-                height: 44,
+                width: 36,
+                height: 36,
                 child: CircularProgressIndicator(strokeWidth: 3),
               ),
-              SizedBox(height: AppSpacing.lg),
+              SizedBox(height: AppSpacing.md),
               Text(
-                'Đang tải hình ảnh kết quả thử trang phục...',
+                'Đang tải hình ảnh kết quả...',
                 textAlign: TextAlign.center,
               ),
             ],
@@ -427,12 +423,11 @@ class _ResultLoadErrorCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
 
-    return Card(
+    return Container(
       key: const Key('result_load_error_card'),
-      elevation: 0,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        side: BorderSide(color: colorScheme.error),
+      decoration: BoxDecoration(
+        color: colorScheme.surface,
+        borderRadius: BorderRadius.circular(20),
       ),
       child: Center(
         child: SingleChildScrollView(
@@ -440,26 +435,18 @@ class _ResultLoadErrorCard extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: colorScheme.errorContainer,
-                ),
-                alignment: Alignment.center,
-                child: Icon(
-                  Icons.broken_image_outlined,
-                  size: 28,
-                  color: colorScheme.error,
-                ),
+              const Icon(
+                Icons.broken_image_outlined,
+                size: 36,
+                color: AppColors.danger,
               ),
-              const SizedBox(height: AppSpacing.sm),
-              Text(
+              const SizedBox(height: 8),
+              const Text(
                 'Không thể tải ảnh kết quả',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                  color: colorScheme.error,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.danger,
                 ),
                 textAlign: TextAlign.center,
               ),
@@ -467,35 +454,26 @@ class _ResultLoadErrorCard extends StatelessWidget {
               Text(
                 errorMessage,
                 key: const Key('result_load_error_message_text'),
-                style: Theme.of(context).textTheme.bodyMedium,
+                style: const TextStyle(fontSize: 13),
                 textAlign: TextAlign.center,
               ),
               if (errorCode.isNotEmpty) ...[
                 const SizedBox(height: 6),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: colorScheme.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(AppRadius.sm),
-                  ),
-                  child: Text(
-                    'Mã lỗi: $errorCode',
-                    key: const Key('result_load_error_code_text'),
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      fontFamily: 'monospace',
-                      color: colorScheme.onSurfaceVariant,
-                    ),
+                Text(
+                  'Mã lỗi: $errorCode',
+                  key: const Key('result_load_error_code_text'),
+                  style: const TextStyle(
+                    fontFamily: 'monospace',
+                    fontSize: 11,
+                    color: Color(0x993C3C43),
                   ),
                 ),
               ],
-              const SizedBox(height: AppSpacing.md),
+              const SizedBox(height: 12),
               OutlinedButton.icon(
                 key: const Key('result_retry_load_button'),
                 onPressed: onRetryLoad,
-                icon: const Icon(Icons.refresh_rounded),
+                icon: const Icon(Icons.refresh_rounded, size: 16),
                 label: const Text('Tải lại ảnh kết quả'),
               ),
             ],

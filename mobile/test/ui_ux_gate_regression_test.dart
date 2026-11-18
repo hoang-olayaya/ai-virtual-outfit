@@ -395,24 +395,19 @@ void main() {
             await tester.pumpAndSettle();
             expect(tester.takeException(), isNull);
 
-            // Verify UploadScreen responsive slot layout:
-            // On 360x640 (< 680px), slots stack vertically (Column).
-            // On 800x1200 (>= 680px), slots sit side-by-side (Row) at the same top Y offset.
+            // Verify UploadScreen Apple iOS HIG 2-column slot layout (D04):
+            // Both on 360x640 and 800x1200 (>= 320px), slots sit side-by-side (Row) at the same top Y offset.
             final personSlotTopLeft = tester.getTopLeft(
               find.byKey(const Key('person_image_slot')),
             );
             final garmentSlotTopLeft = tester.getTopLeft(
               find.byKey(const Key('garment_image_slot')),
             );
-            if (viewport.width >= 680) {
-              expect(
-                (personSlotTopLeft.dy - garmentSlotTopLeft.dy).abs(),
-                lessThan(1.0),
-              );
-              expect(garmentSlotTopLeft.dx, greaterThan(personSlotTopLeft.dx));
-            } else {
-              expect(garmentSlotTopLeft.dy, greaterThan(personSlotTopLeft.dy));
-            }
+            expect(
+              (personSlotTopLeft.dy - garmentSlotTopLeft.dy).abs(),
+              lessThan(1.0),
+            );
+            expect(garmentSlotTopLeft.dx, greaterThan(personSlotTopLeft.dx));
 
             // Populate both draft images on UploadScreen
             final element = tester.element(find.byType(VirtualOutfitApp));

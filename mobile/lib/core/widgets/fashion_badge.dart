@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_tokens.dart';
 
-/// Pill-shaped status badge with icon and semantic color.
+/// Apple iOS tinted pill-shaped status badge with icon and semantic color.
 class FashionBadge extends StatelessWidget {
   const FashionBadge({
     required this.label,
@@ -20,22 +20,27 @@ class FashionBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.14),
+        color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(AppRadius.pill),
-        border: Border.all(color: color),
+        border: Border.all(
+          color: color.withValues(alpha: 0.28),
+          width: AppRadius.hairline,
+        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: 14, color: color),
+            Icon(icon, size: 13, color: color),
             const SizedBox(width: 4),
           ],
           Flexible(
             child: Text(
               label,
               style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                fontSize: 12,
                 fontWeight: FontWeight.w600,
+                letterSpacing: -0.1,
                 color: color,
               ),
               maxLines: 1,
@@ -47,4 +52,3 @@ class FashionBadge extends StatelessWidget {
     );
   }
 }
-
