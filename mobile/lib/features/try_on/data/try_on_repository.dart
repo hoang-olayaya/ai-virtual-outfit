@@ -7,6 +7,9 @@ import 'package:uuid/uuid.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/network/api_error.dart';
 import '../../../core/network/dio_client.dart';
+import '../../../core/network/huggingface_gradio_client.dart';
+import '../../../core/storage/local_job_store.dart';
+import 'local_try_on_repository.dart';
 import 'models/health_status_model.dart';
 import 'models/job_model.dart';
 
@@ -218,8 +221,19 @@ class TryOnRepository {
 }
 
 /// Riverpod provider for [TryOnRepository].
+/// Automatically selects [LocalTryOnRepository] when running in Standalone mode.
 final tryOnRepositoryProvider = Provider<TryOnRepository>((ref) {
+  final config = ref.watch(appConfigProvider);
   final dioClient = ref.watch(dioClientProvider);
+  if (config.isStandalone) {
+    final store = ref.watch(localJobStoreProvider);
+    final gradioClient = ref.watch(huggingFaceGradioClientProvider);
+    return LocalTryOnRepository(
+      dioClient: dioClient,
+      store: store,
+      gradioClient: gradioClient,
+    );
+  }
   return TryOnRepository(dioClient: dioClient);
 });
 

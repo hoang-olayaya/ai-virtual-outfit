@@ -222,6 +222,7 @@ __marimo__/
 temp/
 data_storage/
 storage/
+!mobile/lib/core/storage/
 
 # Flutter / Dart (mobile/)
 mobile/build/

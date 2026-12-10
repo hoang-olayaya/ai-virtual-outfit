@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/config/app_config.dart';
 import '../../../core/network/dio_client.dart';
+import '../../../core/storage/local_job_store.dart';
 import '../../try_on/data/models/job_model.dart';
+import 'local_history_repository.dart';
 import 'models/history_item_model.dart';
 
 /// Repository responsible for saving completed Try-On results to history,
@@ -78,8 +80,17 @@ class HistoryRepository {
 }
 
 /// Riverpod provider for [HistoryRepository].
+/// Automatically selects [LocalHistoryRepository] when running in Standalone mode.
 final historyRepositoryProvider = Provider<HistoryRepository>((ref) {
+  final config = ref.watch(appConfigProvider);
   final dioClient = ref.watch(dioClientProvider);
+  if (config.isStandalone) {
+    final store = ref.watch(localJobStoreProvider);
+    return LocalHistoryRepository(
+      dioClient: dioClient,
+      store: store,
+    );
+  }
   return HistoryRepository(dioClient: dioClient);
 });
 
